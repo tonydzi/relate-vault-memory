@@ -89,6 +89,10 @@ def ingest(vault_dir, store_dir, embed=True):
     for p in sorted(Path(vault_dir).glob("*.md")):
         fields, body, links = parse_note(p)
         notes[p.stem.lower()] = (fields, body, links)
+    # Refuse before touching the store: a wrong or empty vault path would otherwise
+    # pass an empty note list to the rebuild and wipe the graph (panel round 7, 08.12).
+    if not notes:
+        raise ValueError("no top-level *.md notes in %s; store left untouched" % vault_dir)
     ids = list(notes)
     vecs = embed_texts([notes[i][0].get("title", i) + ". " + notes[i][1] for i in ids]) if embed else None
 

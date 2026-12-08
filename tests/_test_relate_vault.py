@@ -561,6 +561,38 @@ def test_chain_ignores_foreign_supersedes(context):
             memory.close()
 
 
+def test_empty_vault_keeps_store(context):
+    """Reject empty and missing vaults without deleting the existing note."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "ours.md").write_text("Our note.\n", encoding="utf-8")
+        store = root / "store"
+        ingest_module.ingest(vault, store, embed=False)
+
+        empty = root / "empty"
+        empty.mkdir()
+        for path in (empty, root / "missing"):
+            try:
+                ingest_module.ingest(path, store, embed=False)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f"Expected ValueError for {path}")
+
+            db = relate.Database(str(store))
+            try:
+                notes = db.execute(
+                    "MATCH (n:Note {id: 'ours', src: $src}) "
+                    "RETURN count(n) AS count",
+                    {"src": ingest_module.SRC},
+                ).data
+                assert notes == [{"count": 1}], notes
+            finally:
+                db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -581,6 +613,7 @@ def main():
         test_foreign_note_isolated,
         test_foreign_vectors_do_not_crowd_limit,
         test_chain_ignores_foreign_supersedes,
+        test_empty_vault_keeps_store,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts
