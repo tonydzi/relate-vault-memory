@@ -1,37 +1,31 @@
 {
   "format_version": 9,
-  "next_node_id": 404,
-  "next_rel_id": 1880,
-  "checkpoint_lsn": 7,
-  "commit_ts": 8,
+  "next_node_id": 202,
+  "next_rel_id": 940,
+  "checkpoint_lsn": 3,
+  "commit_ts": 4,
   "node_parts": [
     {
-      "path": "nodes/0-262144-48c0c6f3c5506eb4d3a0f95df443b748.parquet",
+      "path": "nodes/0-262144-2cfd247a9168cff4b7655eec6b1c45f6.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 404,
-      "bytes": 5478445
+      "rows": 202,
+      "bytes": 2753412
     }
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-017a3ca0d981a8fdc15adcaab7cb9f27.parquet",
+      "path": "relationships/0-262144-f0217c817dee4be906362012e1136b9e.parquet",
       "id_lo": 0,
       "id_hi": 262144,
-      "rows": 1880,
-      "bytes": 38459
+      "rows": 940,
+      "bytes": 19745
     }
   ],
-  "bytes_per_node": 13593.307103960395,
-  "bytes_per_rel": 20.72198404255319,
+  "bytes_per_node": 13630.752475247526,
+  "bytes_per_rel": 21.00531914893617,
   "codec": "parquet",
-  "indexes": [
-    {
-      "name": "rvm_note_embed",
-      "label": "Note",
-      "property": "rvm_embedding#VECTOR#rvm_note_embed"
-    }
-  ],
+  "indexes": [],
   "constraints": [],
   "theater": {
     "databases": {
@@ -48,48 +42,8 @@
         false
       ]
     },
-    "index_details": {
-      "rvm_note_embed": {
-        "kind": "Vector",
-        "relationship": false,
-        "labels": [
-          "Note"
-        ],
-        "properties": [
-          "rvm_embedding"
-        ],
-        "with_properties": []
-      }
-    },
-    "index_options": {
-      "rvm_note_embed": {
-        "indexConfig": {
-          "t": "map",
-          "v": {
-            "vector.default_search_expansion_factor": {
-              "t": "float",
-              "v": 3.0
-            },
-            "vector.hnsw.ef_construction": {
-              "t": "int",
-              "v": 100
-            },
-            "vector.hnsw.m": {
-              "t": "int",
-              "v": 16
-            },
-            "vector.quantization.type": {
-              "t": "string",
-              "v": "BINARY"
-            },
-            "vector.similarity_function": {
-              "t": "string",
-              "v": "COSINE"
-            }
-          }
-        }
-      }
-    },
+    "index_details": {},
+    "index_options": {},
     "graph_types": {},
     "current_graph_type": {
       "node_types": [],
