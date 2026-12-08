@@ -144,7 +144,8 @@ class Memory:
 
     def _wanted_types(self, question):
         """Note types the question names as words, e.g. 'tool' in '...the tool written in...'."""
-        words = set(question.lower().replace("?", " ").split())
+        # Split on any non-word character so "tool," or "(project)" still match a type.
+        words = set(re.findall(r"\w+", question.lower()))
         return {t for t in set(self._types().values()) if t and t in words}
 
     def close(self):

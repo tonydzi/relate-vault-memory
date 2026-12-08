@@ -628,6 +628,45 @@ def test_negated_replace_no_supersedes(context):
             db.close()
 
 
+def test_negation_each_form(context):
+    """Reject each negated replacement while accepting an affirmative control."""
+    sentences = (
+        "This is not overriding [[decision-old]].",
+        "This never replaces [[decision-old]].",
+        "It hasn't superseded [[decision-old]].",
+        "This no longer replaces [[decision-old]].",
+    )
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        for index, sentence in enumerate(
+            (*sentences, "This replaces [[decision-old]].")
+        ):
+            vault = root / f"vault-{index}"
+            vault.mkdir()
+            (vault / "decision-old.md").write_text(
+                "---\ntype: decision\n---\nThe old decision.\n",
+                encoding="utf-8",
+            )
+            (vault / "decision-x.md").write_text(
+                f"---\ntype: decision\n---\n{sentence}\n",
+                encoding="utf-8",
+            )
+            result = ingest_module.ingest(
+                vault, root / f"store-{index}", embed=False
+            )
+            expected = 0 if index < len(sentences) else 1
+            assert result["supersedes"] == expected, (sentence, result)
+            assert ingest_module.SUPERSEDE_RX.search(sentence), sentence
+
+
+def test_wanted_types_punctuation(context):
+    """Recognize a note type followed by punctuation."""
+    wanted = context["memory"]._wanted_types(
+        "Which tool, exactly, does it use?"
+    )
+    assert "tool" in wanted, wanted
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -650,6 +689,8 @@ def main():
         test_chain_ignores_foreign_supersedes,
         test_empty_vault_keeps_store,
         test_negated_replace_no_supersedes,
+        test_negation_each_form,
+        test_wanted_types_punctuation,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts

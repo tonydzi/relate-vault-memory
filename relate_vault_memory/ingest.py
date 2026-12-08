@@ -41,7 +41,7 @@ SRC = "relate-vault-memory"
 SUPERSEDE_RX = re.compile(r"\b(replac(es|ing|ed)|supersed(es|ing|ed)|overrid(es|ing)|overridden)\b", re.I)
 PASSIVE_RX = re.compile(r"\b(replaced|superseded|overridden)\s+by\b", re.I)
 # A negated sentence ("does not replace [[old]]") is not a replacement (panel round 8, 08.12).
-NEGATION_RX = re.compile(r"\b(not|never)\b|n't\b", re.I)
+NEGATION_RX = re.compile(r"\b(not|never|no longer)\b|n't\b", re.I)
 
 
 def parse_note(path):
