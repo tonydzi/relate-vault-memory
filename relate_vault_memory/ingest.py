@@ -94,6 +94,11 @@ def ingest(vault_dir, store_dir, embed=True):
     notes = {}
     for p in sorted(Path(vault_dir).glob("*.md")):
         fields, body, links = parse_note(p)
+        # Note ids are lowercased because [[links]] are case-insensitive. Two files that
+        # differ only in case (Plan.md, plan.md on a case-sensitive disk) would collide
+        # and one would silently vanish, so refuse before the store is touched (panel r5).
+        if p.stem.lower() in notes:
+            raise ValueError("two notes differ only in case: %s; store left untouched" % p.stem)
         notes[p.stem.lower()] = (fields, body, links)
     # Refuse before touching the store: a wrong or empty vault path would otherwise
     # pass an empty note list to the rebuild and wipe the graph (panel round 7, 08.12).

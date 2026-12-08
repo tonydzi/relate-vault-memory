@@ -869,6 +869,67 @@ def test_crlf_note_frontmatter(context):
             db.close()
 
 
+def test_case_collision_refused(context):
+    """Case-colliding note names must leave the existing store untouched."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        first = root / "first"
+        colliding = root / "colliding"
+        store = root / "store"
+        first.mkdir()
+        colliding.mkdir()
+        (first / "original.md").write_text("Original note.", encoding="utf-8")
+        (colliding / "plan-a.md").write_text("First plan.", encoding="utf-8")
+        (colliding / "plan-b.md").write_text("Second plan.", encoding="utf-8")
+
+        ingest_module.ingest(first, store, embed=False)
+
+        class NotePath:
+            def __init__(self, path, stem):
+                self.path = path
+                self.stem = stem
+
+            def read_text(self, encoding):
+                return self.path.read_text(encoding=encoding)
+
+            def __lt__(self, other):
+                return self.path.name < other.path.name
+
+        class VaultPath:
+            def __init__(self, path):
+                self.path = Path(path)
+
+            def glob(self, pattern):
+                assert pattern == "*.md"
+                return [
+                    NotePath(self.path / "plan-a.md", "Plan"),
+                    NotePath(self.path / "plan-b.md", "plan"),
+                ]
+
+        original_path = ingest_module.Path
+        try:
+            ingest_module.Path = VaultPath
+            try:
+                ingest_module.ingest(colliding, store, embed=False)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("case-colliding note names were accepted")
+        finally:
+            ingest_module.Path = original_path
+
+        db = relate.Database(str(store))
+        try:
+            rows = db.execute(
+                "MATCH (n:Note {src: $src}) RETURN n.id AS id",
+                {"src": ingest_module.SRC},
+            ).data
+            assert len(rows) == 1
+            assert rows[0]["id"] == "original"
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -882,6 +943,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_case_collision_refused,
         test_crlf_note_frontmatter,
         test_recall_end_to_end,
         test_recall_time_none_without_chain,
