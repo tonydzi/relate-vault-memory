@@ -42,6 +42,9 @@ SRC = "relate-vault-memory"
 # A frontmatter value counts only when it is exactly one wikilink, so prose such as
 # "not [[new]]" or "see [[x]]" never becomes an edge (panel round 2, Codex).
 FM_LINK_RX = re.compile(r"^\s*\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]\s*$")
+# A Markdown heading: up to 3 spaces, 1-6 "#", then a space or line end. "#work" at the
+# start of a line is an Obsidian tag, and its links are kept (panel round 9, Codex).
+HEADING_RX = re.compile(r"^ {0,3}#{1,6}(\s|$)")
 
 
 def parse_note(path):
@@ -69,7 +72,7 @@ def parse_note(path):
                 fields[k.strip()] = v
     links = []
     # Split by line first, so a "# Heading" never glues onto the next sentence.
-    sents = [s for line in body.splitlines() if line.strip() and not line.lstrip().startswith("#")
+    sents = [s for line in body.splitlines() if line.strip() and not HEADING_RX.match(line)
              for s in SENT_RX.split(line.strip())]
     for sent in sents:
         for target in LINK_RX.findall(sent):

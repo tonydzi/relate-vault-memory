@@ -995,6 +995,21 @@ def test_frontmatter_quotes(context):
             assert result["supersedes"] == expected, raw
 
 
+def test_tag_line_keeps_links(context):
+    """Keep links on tag and seven-hash lines while skipping headings."""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "note.md"
+        path.write_text(
+            "#work see [[target]].\n"
+            "## Heading [[hidden]]\n"
+            "#### Deep [[deep]]\n"
+            "####### seven [[seven]]\n",
+            encoding="utf-8",
+        )
+        _, _, links = ingest_module.parse_note(path)
+        assert [target for target, _ in links] == ["target", "seven"]
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -1008,6 +1023,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_tag_line_keeps_links,
         test_frontmatter_quotes,
         test_indented_heading_skipped,
         test_case_collision_refused,
