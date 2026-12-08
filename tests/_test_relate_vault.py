@@ -373,6 +373,105 @@ def test_wipe_keeps_foreign_note(context):
             db.close()
 
 
+def test_foreign_note_isolated(context):
+    """Keep foreign notes out of ingestion edges and both recall paths."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "project-a.md").write_text(
+            "---\ntitle: project-a\ntype: project\n---\n"
+            "Built on [[tool-x]] and [[tool-y]].\n",
+            encoding="utf-8",
+        )
+        (vault / "tool-y.md").write_text(
+            "---\ntitle: tool-y\ntype: tool\n---\nA tool.\n",
+            encoding="utf-8",
+        )
+        vectors = {
+            "project-a": [1.0, 0.0, 0.0],
+            "tool-y": [0.0, 1.0, 0.0],
+            "foreign": [0.0, 0.0, 1.0],
+        }
+        store = root / "store"
+        db = relate.Database(str(store))
+        try:
+            db.execute(
+                "CREATE (:Note {id: 'tool-x', type: 'tool', embedding: $v})",
+                {"v": vectors["foreign"]},
+            )
+            # Duplicate both endpoints to exercise each side of the edge MATCH.
+            db.execute("CREATE (:Note {id: 'project-a', type: 'project'})")
+            db.execute("CREATE (:Note {id: 'tool-y', type: 'tool'})")
+            db.flush()
+        finally:
+            db.close()
+
+        original_embed = ingest_module.embed_texts
+        try:
+            ingest_module.embed_texts = lambda texts, prefix="passage: ": [
+                vectors[text.split(".", 1)[0]] for text in texts
+            ]
+            ingest_module.ingest(vault, store, embed=True)
+        finally:
+            ingest_module.embed_texts = original_embed
+
+        class QueryModel(FakeModel):
+            """Select the foreign vector or the project for a typed question."""
+
+            def encode(self, texts, normalize_embeddings=True):
+                assert normalize_embeddings is True
+                return [
+                    FakeVector(
+                        vectors["project-a"]
+                        if "tool" in text.lower()
+                        else vectors["foreign"]
+                    )
+                    for text in texts
+                ]
+
+        memory = Memory(store, model=QueryModel())
+        try:
+            foreign = memory.db.execute(
+                "MATCH (n:Note {id: 'tool-x'}) "
+                "WHERE n.src IS NULL RETURN count(n) AS count"
+            ).data
+            assert foreign == [{"count": 1}], foreign
+
+            foreign_edges = memory.db.execute(
+                "MATCH (a:Note)-[r:LINKS]->(b:Note) "
+                "WHERE a.src IS NULL OR b.src IS NULL "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert foreign_edges == [], foreign_edges
+
+            owned_edges = memory.db.execute(
+                "MATCH (a:Note {src: $src})-[:LINKS]->(b:Note {src: $src}) "
+                "RETURN a.id AS source, b.id AS target",
+                {"src": ingest_module.SRC},
+            ).data
+            assert owned_edges == [{"source": "project-a", "target": "tool-y"}], owned_edges
+
+            vector_result = memory.recall("Find the foreign vector", k=10)
+            assert "tool-x" not in vector_result["ranked"], vector_result
+
+            # A shared store can already contain cross-owner edges independently
+            # of ingestion; recall must filter the neighbor on its own.
+            memory.db.execute(
+                "MATCH (a:Note {id: 'project-a', src: $src}), "
+                "(b:Note {id: 'tool-x'}) "
+                "WHERE b.src IS NULL "
+                "CREATE (a)-[:LINKS {sentence: 'Foreign link.'}]->(b)",
+                {"src": ingest_module.SRC},
+            )
+            typed = memory.recall("Which tool powers this project?", k=10)
+            assert typed["ranked"][0] == "project-a", typed
+            assert "tool-y" in typed["ranked"], typed
+            assert "tool-x" not in typed["ranked"], typed
+        finally:
+            memory.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -390,6 +489,7 @@ def main():
         test_recall_end_to_end,
         test_recall_time_none_without_chain,
         test_wipe_keeps_foreign_note,
+        test_foreign_note_isolated,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts

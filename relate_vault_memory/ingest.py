@@ -109,8 +109,8 @@ def ingest(vault_dir, store_dir, embed=True):
         rows.append(row)
     db.execute("UNWIND $rows AS r MERGE (n:Note {id: r.id, src: r.src}) SET n += r", {"rows": rows})
     edges = [{"a": i, "b": t, "s": s} for i in ids for t, s in notes[i][2] if t in notes and t != i]
-    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
-               "MERGE (a)-[r:LINKS]->(b) SET r.sentence = e.s", {"es": edges})
+    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
+               "MERGE (a)-[r:LINKS]->(b) SET r.sentence = e.s", {"es": edges, "src": SRC})
     # A link whose own sentence says the note replaces its target is also a typed
     # SUPERSEDES edge (new -> old). This is what lets the graph answer "current" vs
     # "original" without an LLM: walk the chain, take the end.
@@ -125,8 +125,8 @@ def ingest(vault_dir, store_dir, embed=True):
         # Passive voice ("was replaced by [[new]]") is written in the OLD note,
         # so the edge must point the other way: new -> old.
         sup.append({"a": e["b"], "b": e["a"], "s": e["s"]} if PASSIVE_RX.search(e["s"]) else e)
-    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
-               "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup})
+    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
+               "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup, "src": SRC})
     db.flush()
     # Count only our own notes: node_count() would include foreign nodes in a shared store.
     n_ours = db.execute("MATCH (n:Note {src: $src}) RETURN count(n) AS c", {"src": SRC}).data[0]["c"]

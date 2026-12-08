@@ -23,6 +23,9 @@ import re
 
 import relate
 
+# Same owner tag ingest writes; every query below reads only our own :Note nodes.
+from relate_vault_memory.ingest import SRC
+
 E5_MODEL = "intfloat/multilingual-e5-base"
 SEEDS = 3          # how many vector hits we expand through the graph
 HOP_WEIGHT = 0.5   # share of the seed score a neighbour inherits; a round default, not tuned
@@ -67,14 +70,14 @@ class Memory:
         # Step 1: semantic seeds from Relate's vector index.
         seeds = self._rows(
             "MATCH (n:Note) SEARCH n IN (VECTOR INDEX note_embed FOR $q LIMIT $k) SCORE AS s "
-            "RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k})
+            "WHERE n.src = $src RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k, "src": SRC})
         score = {r["id"]: r["s"] for r in seeds}
         top = [r["id"] for r in seeds[:SEEDS]]
         # Step 2: one hop from the seeds, scored in the same engine.
         hops = self._rows(
-            "MATCH (s:Note)-[r:LINKS]-(n:Note) WHERE s.id IN $seeds "
+            "MATCH (s:Note {src: $src})-[r:LINKS]-(n:Note {src: $src}) WHERE s.id IN $seeds "
             "RETURN s.id AS seed, n.id AS id, r.sentence AS why, "
-            "vector.similarity.cosine(n.embedding, $q) AS sim", {"seeds": top, "q": qv})
+            "vector.similarity.cosine(n.embedding, $q) AS sim", {"seeds": top, "q": qv, "src": SRC})
         for h in hops:
             via = HOP_WEIGHT * score.get(h["seed"], 0) + (1 - HOP_WEIGHT) * h["sim"]
             if via > score.get(h["id"], -1):
@@ -117,9 +120,9 @@ class Memory:
     def _chain_end(self, nid, when):
         """Newest (no incoming SUPERSEDES) or oldest (no outgoing) note in nid's chain, or None."""
         rows = self._rows(
-            "MATCH (d:Note {id: $id})-[:SUPERSEDES*0..10]-(x:Note) "
+            "MATCH (d:Note {id: $id, src: $src})-[:SUPERSEDES*0..10]-(x:Note {src: $src}) "
             "OPTIONAL MATCH (x)<-[i:SUPERSEDES]-() OPTIONAL MATCH (x)-[o:SUPERSEDES]->() "
-            "RETURN x.id AS id, count(DISTINCT i) AS ins, count(DISTINCT o) AS outs", {"id": nid})
+            "RETURN x.id AS id, count(DISTINCT i) AS ins, count(DISTINCT o) AS outs", {"id": nid, "src": SRC})
         if len(rows) < 2:
             return None
         pick = sorted({r["id"] for r in rows if (r["ins"] == 0 if when == "current" else r["outs"] == 0)})
@@ -128,7 +131,7 @@ class Memory:
     def _types(self):
         """note id -> type, read once from the graph (the label vocabulary of this vault)."""
         if not hasattr(self, "_tmap"):
-            self._tmap = {r["id"]: r["t"] for r in self._rows("MATCH (n:Note) RETURN n.id AS id, n.type AS t", {})}
+            self._tmap = {r["id"]: r["t"] for r in self._rows("MATCH (n:Note {src: $src}) RETURN n.id AS id, n.type AS t", {"src": SRC})}
         return self._tmap
 
     def _type(self, nid):
