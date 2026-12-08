@@ -962,6 +962,39 @@ def test_indented_heading_skipped(context):
             db.close()
 
 
+def test_frontmatter_quotes(context):
+    """Only matching quote pairs around a frontmatter wikilink are removed."""
+    cases = [
+        ('"[[decision-new]]"', 1),
+        ("'[[decision-new]]'", 1),
+        ("[[decision-new]]", 1),
+        ('"[[decision-new]]', 0),
+        ("'[[decision-new]]\"", 0),
+    ]
+
+    for raw, expected in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vault = root / "vault"
+            vault.mkdir()
+            old = vault / "decision-old.md"
+            old.write_text(
+                f"---\ntype: decision\nsuperseded_by: {raw}\n---\n",
+                encoding="utf-8",
+            )
+            (vault / "decision-new.md").write_text(
+                "---\ntype: decision\n---\n",
+                encoding="utf-8",
+            )
+
+            if raw == "'[[decision-new]]'":
+                fields, _, _ = ingest_module.parse_note(old)
+                assert fields["superseded_by"] == "[[decision-new]]"
+
+            result = ingest_module.ingest(vault, root / "store", embed=False)
+            assert result["supersedes"] == expected, raw
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -975,6 +1008,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_frontmatter_quotes,
         test_indented_heading_skipped,
         test_case_collision_refused,
         test_crlf_note_frontmatter,

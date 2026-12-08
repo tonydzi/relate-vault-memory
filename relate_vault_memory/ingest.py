@@ -2,9 +2,12 @@
 """ingest.py: turn an Obsidian vault (body [[wikilinks]]) into a Relate graph.
 
 What it does
-    Reads every *.md note in a vault folder, and writes one Relate store where
-    (:Note {id, title, type, date, body, src, rvm_embedding}) is a node and every
-    [[wikilink]] found in the note BODY becomes (:Note)-[:LINKS {sentence}]->(:Note).
+    Reads the top-level *.md notes of a vault folder (no subfolders) and writes one
+    Relate store where (:Note {id, title, type, date, body, src, rvm_embedding}) is a
+    node. A [[wikilink]] in the note BODY (heading lines skipped) that points to another
+    existing note becomes (:Note)-[:LINKS {sentence}]->(:Note); links to missing notes
+    or to the note itself are dropped. A note whose frontmatter has
+    superseded_by: "[[new]]" gets (new)-[:SUPERSEDES]->(note).
     The sentence that carries the link is kept on the edge, so an agent can see
     WHY two notes are connected, not only that they are.
 
@@ -45,8 +48,10 @@ def parse_note(path):
     """Split one note into frontmatter fields, plain body and link sentences.
 
     Returns (fields, body, links) where links is a list of (target_id, sentence).
-    Frontmatter parsing is deliberately tiny (key: value lines): the bench vault
-    and most Obsidian notes need nothing more, and it keeps the tool stdlib-only.
+    Frontmatter parsing is deliberately tiny (key: value lines, not full YAML): the
+    bench vault and most Obsidian notes need nothing more, and it keeps the tool
+    stdlib-only. A value wrapped in a matching pair of '...' or "..." loses that pair;
+    an unpaired quote is kept, so a broken value never looks like a clean link.
     """
     text = path.read_text(encoding="utf-8")
     fields, body = {}, text
@@ -56,7 +61,12 @@ def parse_note(path):
         for line in m.group(1).splitlines():
             if ":" in line and not line.startswith(" "):
                 k, v = line.split(":", 1)
-                fields[k.strip()] = v.strip().strip('"')
+                v = v.strip()
+                # Strip one MATCHING quote pair only (panel round 8, Codex): '[[x]]' and
+                # "[[x]]" both mean [[x]]; '"[[x]]' stays as is and fails the link check.
+                if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+                    v = v[1:-1]
+                fields[k.strip()] = v
     links = []
     # Split by line first, so a "# Heading" never glues onto the next sentence.
     sents = [s for line in body.splitlines() if line.strip() and not line.lstrip().startswith("#")
