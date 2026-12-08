@@ -6,7 +6,7 @@
   "commit_ts": 4,
   "node_parts": [
     {
-      "path": "nodes/0-262144-f68888b105507e680f4da5b258645f9a.parquet",
+      "path": "nodes/0-262144-ac7ee553aa6cb2bc3b24c70804079511.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 202,
@@ -15,7 +15,7 @@
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-3791b418592a0aaee474645348c66220.parquet",
+      "path": "relationships/0-262144-8ff723f3181db597c043a5892f11e6d9.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 940,
