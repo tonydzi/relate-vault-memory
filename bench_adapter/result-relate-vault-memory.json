@@ -12,7 +12,8 @@
    "hop_weight": 0.5,
    "graph": "body [[wikilinks]] -> (:Note)-[:LINKS {sentence}]->(:Note)",
    "answer": "extractive: bench _extract.best_sentence, top-3",
-   "abstain": "bm25 rule: capitalized question word found in no note"
+   "abstain": "bm25 rule: capitalized question word found in no note",
+   "caveat": "in-sample: typed hop and SUPERSEDES word list written after seeing the bench classes"
   }
  },
  "submitted_by": "tonydzi",
@@ -24,8 +25,8 @@
   "command": "python bench/run.py --system relate-vault-memory"
  },
  "runtime": {
-  "setup_sec": 24.2,
-  "sec_per_question": 0.052,
+  "setup_sec": 34.7,
+  "sec_per_question": 0.08,
   "python": "3.12.10"
  },
  "notes": "",
@@ -151,7 +152,7 @@
      "quote": "Rurik Pellegrin works as a hardware technician on the Willowherb team."
     }
    ],
-   "sec": 2.226
+   "sec": 4.392
   },
   {
    "id": "q002",
@@ -174,7 +175,7 @@
      "quote": "Ines Rautio works as a research scientist on the Saltmarsh team."
     }
    ],
-   "sec": 0.026
+   "sec": 0.029
   },
   {
    "id": "q003",
@@ -243,7 +244,7 @@
      "quote": "Bastian Marchetti works as a technical writer on the Meridian team."
     }
    ],
-   "sec": 0.027
+   "sec": 0.028
   },
   {
    "id": "q006",
@@ -266,7 +267,7 @@
      "quote": "Oskar Rautio grew up in Port Varen."
     }
    ],
-   "sec": 0.028
+   "sec": 0.029
   },
   {
    "id": "q007",
@@ -289,7 +290,7 @@
      "quote": "Talia Wexley grew up in Tamsin Ford."
     }
    ],
-   "sec": 0.026
+   "sec": 0.03
   },
   {
    "id": "q008",
@@ -312,7 +313,7 @@
      "quote": "Severin Ibarrondo works as a statistician on the Cinder team."
     }
    ],
-   "sec": 0.027
+   "sec": 0.032
   },
   {
    "id": "q009",
@@ -335,7 +336,7 @@
      "quote": "The current release of Sextantix is version 9.7.7."
     }
    ],
-   "sec": 0.028
+   "sec": 0.039
   },
   {
    "id": "q010",
@@ -381,7 +382,7 @@
      "quote": "The current release of Wickline is version 3.4.1."
     }
    ],
-   "sec": 0.026
+   "sec": 0.031
   },
   {
    "id": "q012",
@@ -404,7 +405,7 @@
      "quote": "Mosscache is written in Clojure."
     }
    ],
-   "sec": 0.027
+   "sec": 0.03
   },
   {
    "id": "q013",
@@ -427,7 +428,7 @@
      "quote": "The current release of Ferrodb is version 6.7.6."
     }
    ],
-   "sec": 0.028
+   "sec": 0.03
   },
   {
    "id": "q014",
@@ -450,7 +451,7 @@
      "quote": "The current release of Siltcore is version 1.2.3."
     }
    ],
-   "sec": 0.029
+   "sec": 0.028
   },
   {
    "id": "q015",
@@ -473,7 +474,7 @@
      "quote": "The goal of Project Siskin is to route night-shift alerts to the right on-call person."
     }
    ],
-   "sec": 0.028
+   "sec": 0.029
   },
   {
    "id": "q016",
@@ -496,7 +497,7 @@
      "quote": "The goal of Project Dunlin is to detect sensor drift in the greenhouse arrays."
     }
    ],
-   "sec": 0.027
+   "sec": 0.029
   },
   {
    "id": "q017",
@@ -519,7 +520,7 @@
      "quote": "The goal of Project Whimbrel is to replace nightly batch exports with a streaming feed."
     }
    ],
-   "sec": 0.026
+   "sec": 0.027
   },
   {
    "id": "q018",
@@ -542,7 +543,7 @@
      "quote": "The goal of Project Heron is to unify the three internal wikis into one."
     }
    ],
-   "sec": 0.028
+   "sec": 0.031
   },
   {
    "id": "q019",
@@ -565,7 +566,7 @@
      "quote": "The goal of Project Ouzel is to automate desk booking across all sites."
     }
    ],
-   "sec": 0.027
+   "sec": 0.03
   },
   {
    "id": "q020",
@@ -588,7 +589,7 @@
      "quote": "The goal of Project Redshank is to predict which builds will fail before they run."
     }
    ],
-   "sec": 0.027
+   "sec": 0.028
   },
   {
    "id": "q021",
@@ -611,7 +612,7 @@
      "quote": "The Drumlin Cross office has 69 desks."
     }
    ],
-   "sec": 0.027
+   "sec": 0.031
   },
   {
    "id": "q022",
@@ -634,7 +635,7 @@
      "quote": "The Holloway Reach office has 185 desks."
     }
    ],
-   "sec": 0.027
+   "sec": 0.033
   },
   {
    "id": "q023",
@@ -657,7 +658,7 @@
      "quote": "The Ninefold office has 113 desks."
     }
    ],
-   "sec": 0.028
+   "sec": 0.026
   },
   {
    "id": "q024",
@@ -703,7 +704,7 @@
      "quote": "On 26 September 2025, the steering group approved a budget of 10,000 compute credits for Project Lapwing."
     }
    ],
-   "sec": 0.03
+   "sec": 0.026
   },
   {
    "id": "q026",
@@ -749,7 +750,7 @@
      "quote": "On 20 July 2025, the steering group approved a budget of 50,000 compute credits for Project Linnet."
     }
    ],
-   "sec": 0.028
+   "sec": 0.027
   },
   {
    "id": "q028",
@@ -795,7 +796,7 @@
      "quote": "Oskar Rautio works as a data engineer on the Foxglove team."
     }
    ],
-   "sec": 0.027
+   "sec": 0.03
   },
   {
    "id": "q030",
@@ -818,7 +819,7 @@
      "quote": "Ines Rautio works as a research scientist on the Saltmarsh team."
     }
    ],
-   "sec": 0.023
+   "sec": 0.031
   },
   {
    "id": "q031",
@@ -841,7 +842,7 @@
      "quote": "Anselm Tamberlane works as a program manager on the Saltmarsh team."
     }
    ],
-   "sec": 0.026
+   "sec": 0.03
   },
   {
    "id": "q032",
@@ -864,7 +865,7 @@
      "quote": "Ulrik Oyelaran works as a ML engineer on the Lighthouse team."
     }
    ],
-   "sec": 0.027
+   "sec": 0.035
   },
   {
    "id": "q033",
@@ -887,7 +888,7 @@
      "quote": "Leopold Halloran works as a program manager on the Lighthouse team."
     }
    ],
-   "sec": 0.028
+   "sec": 0.037
   },
   {
    "id": "q034",
@@ -910,7 +911,7 @@
      "quote": "The Tidewater team maintains Thimblerig and Corvex."
     }
    ],
-   "sec": 0.027
+   "sec": 0.032
   },
   {
    "id": "q035",
@@ -933,7 +934,7 @@
      "quote": "The Lighthouse team maintains Loamstack and Mosscache."
     }
    ],
-   "sec": 0.027
+   "sec": 0.032
   },
   {
    "id": "q036",
@@ -956,7 +957,7 @@
      "quote": "The Willowherb team maintains Ferrodb and Lanternfish."
     }
    ],
-   "sec": 0.029
+   "sec": 0.031
   },
   {
    "id": "q037",
@@ -979,7 +980,7 @@
      "quote": "The Cinder team maintains Quillmark and Wickline."
     }
    ],
-   "sec": 0.026
+   "sec": 0.03
   },
   {
    "id": "q038",
@@ -1025,7 +1026,7 @@
      "quote": "The goal of Project Ouzel is to automate desk booking across all sites."
     }
    ],
-   "sec": 0.027
+   "sec": 0.031
   },
   {
    "id": "q040",
@@ -1048,7 +1049,7 @@
      "quote": "The goal of Project Godwit is to catch duplicate supplier records before payment."
     }
    ],
-   "sec": 0.029
+   "sec": 0.033
   },
   {
    "id": "q041",
@@ -1071,7 +1072,7 @@
      "quote": "The goal of Project Redshank is to predict which builds will fail before they run."
     }
    ],
-   "sec": 0.028
+   "sec": 0.032
   },
   {
    "id": "q042",
@@ -1094,7 +1095,7 @@
      "quote": "The goal of Project Avocet is to keep the visitor badge system running during outages."
     }
    ],
-   "sec": 0.027
+   "sec": 0.039
   },
   {
    "id": "q043",
@@ -1117,7 +1118,7 @@
      "quote": "The goal of Project Kestrel is to translate support tickets between five languages."
     }
    ],
-   "sec": 0.029
+   "sec": 0.038
   },
   {
    "id": "q044",
@@ -1135,7 +1136,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.028
+   "sec": 0.037
   },
   {
    "id": "q045",
@@ -1153,7 +1154,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.028
+   "sec": 0.034
   },
   {
    "id": "q046",
@@ -1171,7 +1172,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.035
   },
   {
    "id": "q047",
@@ -1189,7 +1190,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.047
   },
   {
    "id": "q048",
@@ -1207,7 +1208,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.031
   },
   {
    "id": "q049",
@@ -1225,7 +1226,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.03
+   "sec": 0.033
   },
   {
    "id": "q050",
@@ -1243,7 +1244,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.03
+   "sec": 0.037
   },
   {
    "id": "q051",
@@ -1261,7 +1262,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.033
   },
   {
    "id": "q052",
@@ -1279,7 +1280,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.034
   },
   {
    "id": "q053",
@@ -1297,7 +1298,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.032
   },
   {
    "id": "q054",
@@ -1320,7 +1321,7 @@
      "quote": "Fathomer is written in Fortran."
     }
    ],
-   "sec": 0.031
+   "sec": 0.035
   },
   {
    "id": "q055",
@@ -1343,7 +1344,7 @@
      "quote": "Sextantix is written in Erlang."
     }
    ],
-   "sec": 0.03
+   "sec": 0.034
   },
   {
    "id": "q056",
@@ -1389,7 +1390,7 @@
      "quote": "Tallyhoe is written in Zig."
     }
    ],
-   "sec": 0.03
+   "sec": 0.034
   },
   {
    "id": "q058",
@@ -1407,7 +1408,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.032
+   "sec": 0.035
   },
   {
    "id": "q059",
@@ -1430,7 +1431,7 @@
      "quote": "Ferrodb is written in OCaml."
     }
    ],
-   "sec": 0.029
+   "sec": 0.035
   },
   {
    "id": "q060",
@@ -1453,7 +1454,7 @@
      "quote": "On 26 October 2025, the steering group moved the deadline for Project Kestrel to 9 July 2026, replacing the earlier decision."
     }
    ],
-   "sec": 0.028
+   "sec": 0.032
   },
   {
    "id": "q061",
@@ -1476,7 +1477,7 @@
      "quote": "On 16 August 2025, the steering group moved the deadline for Project Heron to 4 November 2027, replacing the earlier decision."
     }
    ],
-   "sec": 0.026
+   "sec": 0.029
   },
   {
    "id": "q062",
@@ -1499,7 +1500,7 @@
      "quote": "On 14 December 2025, the steering group moved the deadline for Project Plover to 25 October 2026, replacing the earlier decision."
     }
    ],
-   "sec": 0.025
+   "sec": 0.034
   },
   {
    "id": "q063",
@@ -1522,7 +1523,7 @@
      "quote": "On 17 December 2025, the steering group moved the deadline for Project Merlin to 25 October 2027, replacing the earlier decision."
     }
    ],
-   "sec": 0.028
+   "sec": 0.035
   },
   {
    "id": "q064",
@@ -1545,7 +1546,7 @@
      "quote": "On 1 December 2025, the steering group moved the deadline for Project Osprey to 16 November 2026, replacing the earlier decision."
     }
    ],
-   "sec": 0.027
+   "sec": 0.037
   },
   {
    "id": "q065",
@@ -1568,7 +1569,7 @@
      "quote": "On 1 August 2025, the steering group moved the deadline for Project Curlew to 10 November 2027, replacing the earlier decision."
     }
    ],
-   "sec": 0.026
+   "sec": 0.036
   },
   {
    "id": "q066",
@@ -1591,7 +1592,7 @@
      "quote": "On 11 April 2025, the steering group set the deadline for Project Dunlin to 1 June 2026."
     }
    ],
-   "sec": 0.027
+   "sec": 0.029
   },
   {
    "id": "q067",
@@ -1614,7 +1615,7 @@
      "quote": "On 6 March 2025, the steering group set the deadline for Project Gannet to 17 February 2026."
     }
    ],
-   "sec": 0.026
+   "sec": 0.03
   },
   {
    "id": "q068",
@@ -1637,7 +1638,7 @@
      "quote": "On 28 April 2025, the steering group set the deadline for Project Shrike to 13 March 2026."
     }
    ],
-   "sec": 0.026
+   "sec": 0.033
   },
   {
    "id": "q069",
@@ -1660,7 +1661,7 @@
      "quote": "On 26 April 2025, the steering group set the deadline for Project Bittern to 1 January 2026."
     }
    ],
-   "sec": 0.025
+   "sec": 0.031
   },
   {
    "id": "q070",
@@ -1683,7 +1684,7 @@
      "quote": "Outside work, Severin Ibarrondo swims in the harbour every morning, all year."
     }
    ],
-   "sec": 0.028
+   "sec": 0.03
   },
   {
    "id": "q071",
@@ -1701,7 +1702,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.027
+   "sec": 0.031
   },
   {
    "id": "q072",
@@ -1724,7 +1725,7 @@
      "quote": "Kasimir Okafor-Lind works as a program manager on the Tidewater team."
     }
    ],
-   "sec": 0.028
+   "sec": 0.037
   },
   {
    "id": "q073",
@@ -1742,7 +1743,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.03
+   "sec": 0.034
   },
   {
    "id": "q074",
@@ -1760,7 +1761,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.027
+   "sec": 0.029
   },
   {
    "id": "q075",
@@ -1778,7 +1779,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.029
+   "sec": 0.031
   },
   {
    "id": "q076",
@@ -1796,7 +1797,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.028
+   "sec": 0.034
   },
   {
    "id": "q077",
@@ -1814,7 +1815,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.028
+   "sec": 0.032
   },
   {
    "id": "q078",
@@ -1832,7 +1833,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.028
+   "sec": 0.034
   },
   {
    "id": "q079",
@@ -1850,7 +1851,7 @@
    ],
    "answer": null,
    "citations": [],
-   "sec": 0.027
+   "sec": 0.033
   },
   {
    "id": "q080",
@@ -1873,7 +1874,7 @@
      "quote": "Bastian Marchetti works as a technical writer on the Meridian team."
     }
    ],
-   "sec": 0.026
+   "sec": 0.04
   },
   {
    "id": "q081",
@@ -1896,7 +1897,7 @@
      "quote": "Ottilie Strandberg works as a ML engineer on the Granite team."
     }
    ],
-   "sec": 0.026
+   "sec": 0.035
   },
   {
    "id": "q082",
@@ -1919,7 +1920,7 @@
      "quote": "Corvin Strandberg works as a hardware technician on the Ironbark team."
     }
    ],
-   "sec": 0.027
+   "sec": 0.036
   },
   {
    "id": "q083",
@@ -1942,7 +1943,7 @@
      "quote": "Oskar Vestergaard works as a program manager on the Willowherb team."
     }
    ],
-   "sec": 0.026
+   "sec": 0.036
   },
   {
    "id": "q084",
@@ -1965,7 +1966,7 @@
      "quote": "Ines Rautio works as a research scientist on the Saltmarsh team."
     }
    ],
-   "sec": 0.03
+   "sec": 0.031
   },
   {
    "id": "q085",
@@ -1988,7 +1989,7 @@
      "quote": "Vesna Halloran works as a technical writer on the Willowherb team."
     }
    ],
-   "sec": 0.026
+   "sec": 0.028
   },
   {
    "id": "q086",
@@ -2011,7 +2012,7 @@
      "quote": "Tallyhoe was first released in 2020."
     }
    ],
-   "sec": 0.028
+   "sec": 0.03
   },
   {
    "id": "q087",
@@ -2034,7 +2035,7 @@
      "quote": "Brindlewood was first released in 2019."
     }
    ],
-   "sec": 0.027
+   "sec": 0.031
   },
   {
    "id": "q088",
@@ -2057,7 +2058,7 @@
      "quote": "On 20 July 2025, the steering group approved a budget of 50,000 compute credits for Project Linnet."
     }
    ],
-   "sec": 0.026
+   "sec": 0.033
   },
   {
    "id": "q089",
@@ -2080,7 +2081,7 @@
      "quote": "On 20 January 2025, the steering group approved a budget of 36,000 compute credits for Project Whimbrel."
     }
    ],
-   "sec": 0.027
+   "sec": 0.042
   },
   {
    "id": "q090",
@@ -2103,7 +2104,7 @@
      "quote": "On 20 January 2025, the steering group approved a budget of 36,000 compute credits for Project Whimbrel."
     }
    ],
-   "sec": 0.028
+   "sec": 0.033
   },
   {
    "id": "q091",
@@ -2126,7 +2127,7 @@
      "quote": "The Holloway Reach office opened in 1999."
     }
    ],
-   "sec": 0.027
+   "sec": 0.035
   }
  ]
 }

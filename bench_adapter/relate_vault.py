@@ -38,7 +38,8 @@ class Adapter:
                            "hop_weight": retrieve.HOP_WEIGHT,
                            "graph": "body [[wikilinks]] -> (:Note)-[:LINKS {sentence}]->(:Note)",
                            "answer": "extractive: bench _extract.best_sentence, top-3",
-                           "abstain": "bm25 rule: capitalized question word found in no note"}}
+                           "abstain": "bm25 rule: capitalized question word found in no note",
+                           "caveat": "in-sample: typed hop and SUPERSEDES word list written after seeing the bench classes"}}
 
     def setup(self, vault_dir, work_dir):
         """Ingest the bench vault into a fresh Relate store under work_dir (questions never seen here)."""
@@ -56,7 +57,8 @@ class Adapter:
         ranked = r["ranked"]
         unknown = [w for w in CAP_RX.findall(question)
                    if w not in QWORDS and re.sub(r"'s$", "", w.lower()) not in self.blob]
-        # When the graph resolved a time question, read the answer from that one note only.
+        # "time" is set only when recall found a SUPERSEDES chain end; then the answer
+        # is read from that one note only, otherwise from the top 3.
         nid, sent, _ = best_sentence(question, ranked, self.raw.get, depth=1 if r.get("time") else 3)
         if unknown or not sent:
             return {"retrieved": ranked, "answer": None, "citations": []}

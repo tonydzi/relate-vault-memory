@@ -237,6 +237,142 @@ def test_supersede_regex(context):
         assert not regex.search(word), word
 
 
+def test_recall_end_to_end(context):
+    """Expand a typed neighbor and resolve the current end of a replacement chain."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        notes = {
+            "project-a": ("project", "Built on [[tool-x]]."),
+            "tool-x": ("tool", "A tool."),
+            "decision-old": ("decision", "The old decision."),
+            "decision-new": ("decision", "This replaces [[decision-old]]."),
+        }
+        for name, (note_type, body) in notes.items():
+            (vault / (name + ".md")).write_text(
+                f"---\ntitle: {name}\ntype: {note_type}\n---\n{body}\n",
+                encoding="utf-8",
+            )
+
+        vectors = {
+            "project-a": [1.0, 0.0, 0.0],
+            "tool-x": [0.0, 1.0, 0.0],
+            "decision-old": [0.0, 0.0, 1.0],
+            "decision-new": [-1.0, 0.0, 0.0],
+        }
+
+        class QueryModel(FakeModel):
+            """Return vectors that select the intended seed for each question."""
+
+            def encode(self, texts, normalize_embeddings=True):
+                assert normalize_embeddings is True
+                return [
+                    FakeVector(
+                        vectors["decision-old"]
+                        if "current" in text
+                        else vectors["project-a"]
+                    )
+                    for text in texts
+                ]
+
+        original_embed = ingest_module.embed_texts
+        try:
+            ingest_module.embed_texts = lambda texts, prefix="passage: ": [
+                vectors[text.split(".", 1)[0]] for text in texts
+            ]
+            store = root / "store"
+            ingest_module.ingest(vault, store, embed=True)
+        finally:
+            ingest_module.embed_texts = original_embed
+
+        memory = Memory(store, model=QueryModel())
+        try:
+            typed = memory.recall("Which tool powers this project?", k=2)
+            assert typed["ranked"][:2] == ["project-a", "tool-x"], typed
+            assert typed["time"] is None, typed
+            assert any(
+                hop["seed"] == "project-a" and hop["id"] == "tool-x"
+                for hop in typed["hops"]
+            ), typed
+
+            current = memory.recall("What is the current decision?", k=2)
+            assert current["ranked"][0] == "decision-new", current
+            assert current["time"] == "current", current
+        finally:
+            memory.close()
+
+
+def test_recall_time_none_without_chain(context):
+    """Leave time unresolved when the top seed has no replacement chain."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "alone.md").write_text(
+            "---\ntitle: alone\ntype: project\n---\nA standalone note.\n",
+            encoding="utf-8",
+        )
+        original_embed = ingest_module.embed_texts
+        try:
+            ingest_module.embed_texts = fake_embed_texts
+            store = root / "store"
+            ingest_module.ingest(vault, store, embed=True)
+        finally:
+            ingest_module.embed_texts = original_embed
+
+        memory = Memory(store, model=FakeModel())
+        try:
+            result = memory.recall("What is currently happening?", k=1)
+            assert result["ranked"] == ["alone"], result
+            assert result["time"] is None, result
+        finally:
+            memory.close()
+
+
+def test_wipe_keeps_foreign_note(context):
+    """Keep an unowned Note and its foreign relationship across re-ingestion."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "ours.md").write_text(
+            "---\ntitle: ours\ntype: project\n---\nOur note.\n",
+            encoding="utf-8",
+        )
+        store = root / "store"
+        db = relate.Database(str(store))
+        try:
+            db.execute(
+                "CREATE (o:Other {id: 'foreign-owner'})"
+                "-[:KEEPS]->(n:Note {id: 'foreign-note'})"
+            )
+            db.flush()
+        finally:
+            db.close()
+
+        ingest_module.ingest(vault, store, embed=False)
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["notes"] == 1, result
+
+        db = relate.Database(str(store))
+        try:
+            foreign = db.execute(
+                "MATCH (o:Other {id: 'foreign-owner'})-[:KEEPS]->"
+                "(n:Note {id: 'foreign-note'}) "
+                "RETURN o.id AS owner, n.id AS note"
+            ).data
+            assert foreign == [
+                {"owner": "foreign-owner", "note": "foreign-note"}
+            ], foreign
+            notes = db.execute(
+                "MATCH (n:Note) RETURN count(n) AS count"
+            ).data
+            assert notes == [{"count": 2}], notes
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -251,6 +387,9 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_supersede_regex,
+        test_recall_end_to_end,
+        test_recall_time_none_without_chain,
+        test_wipe_keeps_foreign_note,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts

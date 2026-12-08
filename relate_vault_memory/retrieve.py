@@ -91,13 +91,17 @@ class Memory:
                 ranked = [top[0]] + typed + [i for i in ranked if i != top[0] and i not in typed]
         # Step 4: time. "current" / "originally" questions walk the SUPERSEDES chain
         # of the best seed inside Relate and put the end of the chain first.
+        # "time" is reported only when a chain end was actually found, so callers
+        # never narrow their answer search on a time word the graph could not resolve.
         when = self._time_intent(question)
+        resolved = None
         if when and top:
             end = self._chain_end(top[0], when)
             if end:
                 ranked = [end] + [i for i in ranked if i != end]
+                resolved = when
         ranked = ranked[:k]
-        return {"ranked": ranked, "hops": [h for h in hops if h["id"] in ranked[:3]], "time": when}
+        return {"ranked": ranked, "hops": [h for h in hops if h["id"] in ranked[:3]], "time": resolved}
 
     @staticmethod
     def _time_intent(question):

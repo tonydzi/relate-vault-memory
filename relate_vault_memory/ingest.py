@@ -36,6 +36,8 @@ SENT_RX = re.compile(r"(?<=[.!?])\s+")
 E5_MODEL = "intfloat/multilingual-e5-base"
 # Words that mark "this note replaces the linked one". Honest provenance: written by the
 # author AFTER seeing the bench's temporal questions; English only; untested on other vaults.
+# Owner tag on every :Note this tool writes; re-ingest deletes only nodes with this tag.
+SRC = "relate-vault-memory"
 SUPERSEDE_RX = re.compile(r"\b(replac(es|ing|ed)|supersed(es|ing|ed)|overrid(es|ing)|overridden)\b", re.I)
 PASSIVE_RX = re.compile(r"\b(replaced|superseded|overridden)\s+by\b", re.I)
 
@@ -93,17 +95,19 @@ def ingest(vault_dir, store_dir, embed=True):
     db = relate.Database(str(store_dir))
     # Full rebuild, not an upsert: a note or link deleted from the vault must also
     # disappear from the graph, so the store is emptied before loading.
-    # Only our own :Note nodes are removed; anything else in a shared store is left alone.
-    db.execute("MATCH (n:Note) DETACH DELETE n")
+    # Only nodes this tool wrote (src = SRC) are removed; other :Note nodes and any
+    # other label in a shared store are left alone (panel 08.12: a bare :Note wipe
+    # deleted foreign notes). updated: 2026-12-08
+    db.execute("MATCH (n:Note {src: $src}) DETACH DELETE n", {"src": SRC})
     rows = []
     for n, i in enumerate(ids):
         f, body, _ = notes[i]
         row = {"id": i, "title": f.get("title", i), "type": f.get("type", ""),
-               "date": f.get("date", ""), "body": body}
+               "date": f.get("date", ""), "body": body, "src": SRC}
         if vecs:
             row["embedding"] = vecs[n]
         rows.append(row)
-    db.execute("UNWIND $rows AS r MERGE (n:Note {id: r.id}) SET n += r", {"rows": rows})
+    db.execute("UNWIND $rows AS r MERGE (n:Note {id: r.id, src: r.src}) SET n += r", {"rows": rows})
     edges = [{"a": i, "b": t, "s": s} for i in ids for t, s in notes[i][2] if t in notes and t != i]
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
                "MERGE (a)-[r:LINKS]->(b) SET r.sentence = e.s", {"es": edges})
@@ -124,7 +128,9 @@ def ingest(vault_dir, store_dir, embed=True):
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
                "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup})
     db.flush()
-    out = {"notes": db.node_count(), "links": len(edges), "supersedes": len(sup),
+    # Count only our own notes: node_count() would include foreign nodes in a shared store.
+    n_ours = db.execute("MATCH (n:Note {src: $src}) RETURN count(n) AS c", {"src": SRC}).data[0]["c"]
+    out = {"notes": n_ours, "links": len(edges), "supersedes": len(sup),
            "seconds": round(time.time() - t0, 2)}
     db.close()
     return out
