@@ -85,6 +85,9 @@ def ingest(vault_dir, store_dir, embed=True):
     """Rebuild the Relate store from the vault: empties the store, then loads all notes and links.
 
     Only top-level *.md files of vault_dir are read (no subfolders yet).
+    Contract: one store mirrors ONE vault. Ingesting a second vault into the same
+    store replaces the first one's notes (both carry the same src tag); use a
+    separate store_dir per vault.
     """
     t0 = time.time()
     notes = {}
