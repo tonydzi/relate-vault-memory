@@ -81,10 +81,13 @@ def embed_texts(texts, prefix="passage: "):
     return [v.tolist() for v in vecs]
 
 
-def ingest(vault_dir, store_dir, embed=True):
+def ingest(vault_dir, store_dir, embed=True, infer_supersedes=None):
     """Rebuild the Relate store from the vault: empties the store, then loads all notes and links.
 
     Only top-level *.md files of vault_dir are read (no subfolders yet).
+    SUPERSEDES edges: from frontmatter `superseded_by: "[[new]]"` when the vault has it;
+    otherwise guessed from link sentences ("replaces [[old]]"). infer_supersedes=None
+    picks that automatically, True forces the text guess, False forces frontmatter only.
     Contract: one store mirrors ONE vault. Ingesting a second vault into the same
     store replaces the first one's notes (both carry the same src tag); use a
     separate store_dir per vault.
@@ -133,13 +136,28 @@ def ingest(vault_dir, store_dir, embed=True):
     # and a decision never replaces a project.
     ntype = {i: notes[i][0].get("type", "") for i in ids}
     sup = []
-    for e in edges:
+    # Explicit first: frontmatter `superseded_by: "[[new]]"` in the OLD note is the
+    # author's own statement, so it needs no word list. When ANY note in the vault
+    # carries it, the text guess below is skipped entirely: the vault already speaks
+    # for itself, and the in-sample word list must not add edges on top (09.12).
+    # updated: 2026-12-08
+    for i in ids:
+        m = LINK_RX.search(notes[i][0].get("superseded_by", ""))
+        if m:
+            new = m.group(1).strip().lower()
+            if new in notes and new != i:
+                sup.append({"a": new, "b": i, "s": "frontmatter superseded_by"})
+    explicit = bool(sup) if infer_supersedes is None else not infer_supersedes
+    for e in ([] if explicit else edges):
         if not (SUPERSEDE_RX.search(e["s"]) and not NEGATION_RX.search(e["s"])
                 and ntype[e["a"]] == ntype[e["b"]]):
             continue
         # Passive voice ("was replaced by [[new]]") is written in the OLD note,
         # so the edge must point the other way: new -> old.
         sup.append({"a": e["b"], "b": e["a"], "s": e["s"]} if PASSIVE_RX.search(e["s"]) else e)
+    # One edge per (new, old) pair, so the reported count equals the edges in the graph
+    # even when frontmatter and a sentence name the same pair (infer_supersedes=True).
+    sup = list({(e["a"], e["b"]): e for e in reversed(sup)}.values())
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
                "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup, "src": SRC})
     db.flush()

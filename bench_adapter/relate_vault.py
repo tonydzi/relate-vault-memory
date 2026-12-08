@@ -39,7 +39,7 @@ class Adapter:
                            "graph": "body [[wikilinks]] -> (:Note)-[:LINKS {sentence}]->(:Note)",
                            "answer": "extractive: bench _extract.best_sentence, top-3",
                            "abstain": "bm25 rule: capitalized question word found in no note",
-                           "caveat": "in-sample: typed hop and SUPERSEDES word list written after seeing the bench classes"}}
+                           "caveat": "in-sample: typed hop written after seeing the bench classes; SUPERSEDES from frontmatter superseded_by"}}
 
     def setup(self, vault_dir, work_dir):
         """Ingest the bench vault into a fresh Relate store under work_dir (questions never seen here)."""
