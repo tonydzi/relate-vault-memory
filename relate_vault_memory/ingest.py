@@ -46,6 +46,10 @@ FM_LINK_RX = re.compile(r"^\s*\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]\s*$")
 # A Markdown heading: up to 3 spaces, 1-6 "#", then a space or line end. "#work" at the
 # start of a line is an Obsidian tag, and its links are kept (panel round 9, Codex).
 HEADING_RX = re.compile(r"^ {0,3}#{1,6}(\s|$)")
+# Same shape as LINK_RX but with the label captured: [[target#section|label]].
+# Rendering uses the groups, so a label keeps its own "#" ([[t|C#]] -> "C#"); the
+# old split("|")/split("#") chain cut it to "C" (panel round 11, Codex).
+RENDER_RX = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
 
 
 def parse_note(path):
@@ -79,7 +83,7 @@ def parse_note(path):
         for target in LINK_RX.findall(sent):
             # The sentence is stored with [[x|label]] rendered as label, so it reads as prose.
             # [[t|label]] -> label; [[t#section]] -> t (no '#' noise in the stored sentence).
-            clean = LINK_RX.sub(lambda mm: mm.group(0).strip("[]").split("|")[-1].split("#")[0], sent).strip()
+            clean = RENDER_RX.sub(lambda mm: (mm.group(2) or mm.group(1)).strip(), sent).strip()
             links.append((target.strip().lower(), clean))
     return fields, body, links
 

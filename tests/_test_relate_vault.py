@@ -1010,6 +1010,26 @@ def test_tag_line_keeps_links(context):
         assert [target for target, _ in links] == ["target", "seven"]
 
 
+def test_link_label_render(context):
+    """Render labels and omit sections while preserving link targets."""
+    with tempfile.TemporaryDirectory() as tmp:
+        note = Path(tmp) / "note.md"
+        note.write_text(
+            "Uses [[lang-x|C#]] and [[tool-y#setup]] and "
+            "[[tool-z#part|Z tool]] and [[tool-w|]].",
+            encoding="utf-8",
+        )
+        _, _, links = ingest_module.parse_note(note)
+
+    assert [target for target, _ in links] == [
+        "lang-x", "tool-y", "tool-z", "tool-w"
+    ]
+    assert all(
+        sentence == "Uses C# and tool-y and Z tool and tool-w."
+        for _, sentence in links
+    )
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -1023,6 +1043,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_link_label_render,
         test_tag_line_keeps_links,
         test_frontmatter_quotes,
         test_indented_heading_skipped,
