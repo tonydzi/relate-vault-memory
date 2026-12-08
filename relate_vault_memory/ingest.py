@@ -59,7 +59,7 @@ def parse_note(path):
                 fields[k.strip()] = v.strip().strip('"')
     links = []
     # Split by line first, so a "# Heading" never glues onto the next sentence.
-    sents = [s for line in body.splitlines() if line.strip() and not line.startswith("#")
+    sents = [s for line in body.splitlines() if line.strip() and not line.lstrip().startswith("#")
              for s in SENT_RX.split(line.strip())]
     for sent in sents:
         for target in LINK_RX.findall(sent):
@@ -85,7 +85,8 @@ def ingest(vault_dir, store_dir, embed=True):
     SUPERSEDES edges come ONLY from frontmatter: a note with `superseded_by: "[[new]]"`
     (exactly one link, existing target, not itself) gets new -> note. Link sentences
     are never read for replacement words: that guess was removed on 08.12 after four
-    review rounds each found a new false edge in it, and it added 0 edges on the demo vault.
+    review rounds each found a new false edge in it, and on the demo vault it found
+    the same 10 pairs the frontmatter already states, so it added no new edge.
     Contract: one store mirrors ONE vault. Ingesting a second vault into the same
     store replaces the first one's notes (both carry the same src tag); use a
     separate store_dir per vault.

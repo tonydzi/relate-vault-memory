@@ -930,6 +930,38 @@ def test_case_collision_refused(context):
             db.close()
 
 
+def test_indented_heading_skipped(context):
+    """Indented headings do not create links, but ordinary text does."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        vault = root / "vault"
+        vault.mkdir()
+        note = vault / "source.md"
+        note.write_text("  # See [[target]]\nPlain [[other]] text.\n", encoding="utf-8")
+        (vault / "target.md").write_text("Target.\n", encoding="utf-8")
+        (vault / "other.md").write_text("Other.\n", encoding="utf-8")
+
+        _, _, links = ingest_module.parse_note(note)
+        assert links == [("other", "Plain other text.")]
+
+        store = root / "store"
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["links"] == 1
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a:Note)-[r:LINKS]->(b:Note) "
+                "RETURN a.id AS source, b.id AS target, r.sentence AS sentence"
+            ).data
+            assert len(edges) == 1
+            assert edges[0]["source"] == "source"
+            assert edges[0]["target"] == "other"
+            assert edges[0]["sentence"] == "Plain other text."
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -943,6 +975,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_indented_heading_skipped,
         test_case_collision_refused,
         test_crlf_note_frontmatter,
         test_recall_end_to_end,
