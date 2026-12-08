@@ -833,6 +833,42 @@ def test_demo_vault_all_frontmatter(context):
             db.close()
 
 
+def test_crlf_note_frontmatter(context):
+    """CRLF frontmatter is parsed and produces a new-to-old SUPERSEDES edge."""
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        store = Path(tmp) / "store"
+        vault.mkdir()
+
+        old = vault / "decision-old.md"
+        old.write_bytes(
+            b'---\r\ntype: decision\r\nsuperseded_by: "[[decision-new]]"\r\n'
+            b'---\r\nOld decision.\r\n'
+        )
+        (vault / "decision-new.md").write_bytes(
+            b"---\r\ntype: decision\r\n---\r\nNew decision.\r\n"
+        )
+
+        fields, _, _ = ingest_module.parse_note(old)
+        assert fields["type"] == "decision"
+        assert fields["superseded_by"] == "[[decision-new]]"
+
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["supersedes"] == 1
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a:Note)-[:SUPERSEDES]->(b:Note) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert len(edges) == 1
+            assert edges[0]["source"] == "decision-new"
+            assert edges[0]["target"] == "decision-old"
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -846,6 +882,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_crlf_note_frontmatter,
         test_recall_end_to_end,
         test_recall_time_none_without_chain,
         test_wipe_keeps_foreign_note,

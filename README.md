@@ -33,7 +33,7 @@ python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activ
 pip install relate-db==1.6.0 sentence-transformers
 python -c "from relate_vault_memory.ingest import ingest; print(ingest('demo-vault', 'store'))"
 python -c "from relate_vault_memory.retrieve import Memory; m = Memory('store'); print(m.recall('What is the current deadline for Project Gannet?')); m.close()"
-python tests/_test_relate_vault.py                  # 24 tests, fake embeddings, no download
+python tests/_test_relate_vault.py                  # 25 tests, fake embeddings, no download
 ```
 
 ## Numbers (read the caveats first)
@@ -54,7 +54,7 @@ Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`,
 - **In-sample.** The typed hop was written after we had seen the benchmark's question classes. Replacement edges come only from the notes' own `superseded_by` field (10 in the demo vault, checked by a test against the files). These numbers show the design works on this data, not that it generalises. A held-out test on real notes is next.
 - **Synthetic data only**, and the benchmark is our own.
 - **Where it loses:** it abstains on unanswerable questions less often than sqlite-graph-memory (0.36 vs 0.45) and wrongly abstains more often than bm25 (0.16 vs 0.04).
-- English-only replacement words; only top-level `*.md` files are read.
+- Only top-level `*.md` files are read; replacement chains exist only where notes carry `superseded_by`; links resolve by filename only (frontmatter `aliases` are not used).
 
 ## Prior work and tools (disclosure)
 
@@ -64,7 +64,7 @@ Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`,
 
 ## Status
 
-Not finished. 24 tests pass and 23 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
+Not finished. 25 tests pass and 24 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
 
 ## License
 
