@@ -100,7 +100,11 @@ def ingest(vault_dir, store_dir, embed=True):
     # A link whose own sentence says the note replaces its target is also a typed
     # SUPERSEDES edge (new -> old). This is what lets the graph answer "current" vs
     # "original" without an LLM: walk the chain, take the end.
-    sup = [e for e in edges if SUPERSEDE_RX.search(e["s"])]
+    # Only between notes of the same type: the sentence "moved the deadline for
+    # [[project-x]] ..., replacing [[the earlier decision]]" names the project too,
+    # and a decision never replaces a project.
+    ntype = {i: notes[i][0].get("type", "") for i in ids}
+    sup = [e for e in edges if SUPERSEDE_RX.search(e["s"]) and ntype[e["a"]] == ntype[e["b"]]]
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
                "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup})
     db.flush()
