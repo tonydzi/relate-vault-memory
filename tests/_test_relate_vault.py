@@ -55,7 +55,7 @@ class FakeModel:
 
 
 def test_parse_note(context):
-    """Lowercase targets, render aliases, and exclude heading link sentences."""
+    """Lowercase targets, render aliases, and mark only links directly after by."""
     path = context["vault"] / "parse-case.txt"
     path.write_text(
         "---\ntype: project\n---\n"
@@ -66,7 +66,17 @@ def test_parse_note(context):
     fields, body, links = ingest_module.parse_note(path)
     assert fields["type"] == "project"
     assert "# Heading" in body
-    assert links == [("tool-x", "Built on X.")], links
+    assert links == [("tool-x", "Built on X.", False)], links
+
+    path.write_text(
+        "It was replaced by [[New-One]] after [[Budget]].\n",
+        encoding="utf-8",
+    )
+    _, _, links = ingest_module.parse_note(path)
+    assert links == [
+        ("new-one", "It was replaced by New-One after Budget.", True),
+        ("budget", "It was replaced by New-One after Budget.", False),
+    ], links
 
 
 def test_ingest(context):
@@ -963,6 +973,66 @@ def test_guessed_pair_counted_once(context):
             db.close()
 
 
+def test_fm_value_must_be_single_link(context):
+    """Only a single wikilink in superseded_by creates a frontmatter edge."""
+    cases = [
+        ("not [[decision-new]]", 0),
+        ("see [[decision-new]] later", 0),
+        ("[[decision-new]] and [[decision-x]]", 0),
+        ("[[decision-new]]", 1),
+        ("[[decision-new|label]]", 1),
+    ]
+    for value, expected in cases:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vault = root / "vault"
+            vault.mkdir()
+            (vault / "decision-old.md").write_text(
+                "---\ntype: decision\nsuperseded_by: " + value + "\n---\nOld.\n",
+                encoding="utf-8",
+            )
+            for name in ("decision-new", "decision-x"):
+                (vault / (name + ".md")).write_text(
+                    "---\ntype: decision\n---\nNote.\n",
+                    encoding="utf-8",
+                )
+            result = ingest_module.ingest(vault, root / "store", embed=False)
+            assert result["supersedes_frontmatter"] == expected, (value, result)
+
+
+def test_passive_only_link_after_by(context):
+    """A passive replacement links only the note immediately after by."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "decision-old.md").write_text(
+            "---\ntype: decision\n---\n"
+            "After [[decision-budget]] this was replaced by [[decision-new]].\n",
+            encoding="utf-8",
+        )
+        for name in ("decision-budget", "decision-new"):
+            (vault / (name + ".md")).write_text(
+                "---\ntype: decision\n---\nNote.\n",
+                encoding="utf-8",
+            )
+        store = root / "store"
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["supersedes"] == 1, result
+
+        db = relate.Database(str(store))
+        try:
+            rows = db.execute(
+                "MATCH (a:Note)-[:SUPERSEDES]->(b:Note) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            edges = [(row["source"], row["target"]) for row in rows]
+            assert edges == [("decision-new", "decision-old")], edges
+            assert all("decision-budget" not in edge for edge in edges), edges
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -987,6 +1057,8 @@ def main():
         test_negated_replace_no_supersedes,
         test_negation_each_form,
         test_wanted_types_punctuation,
+        test_fm_value_must_be_single_link,
+        test_passive_only_link_after_by,
         test_guessed_pair_counted_once,
         test_frontmatter_superseded_by,
         test_mixed_vault_per_note,

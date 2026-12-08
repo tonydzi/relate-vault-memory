@@ -7,7 +7,7 @@ Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com). Work in p
 
 ## What it does
 
-1. **Ingest.** Every `*.md` note becomes `(:Note {id, title, type, date, body})`. Every `[[link]]` in the body becomes `(:Note)-[:LINKS {sentence}]->(:Note)`. A note whose frontmatter says `superseded_by: "[[newer-note]]"` gets a `SUPERSEDES` edge from the newer note (the author said so; no word list, no type check). A note without a valid field may get an edge guessed from a link sentence (*replaces / supersedes / overrides* a note of the same type; negations like "never replaces" are skipped). The rule is per note: a guess is dropped only for a note that already names its replacement. `ingest()` reports `supersedes_frontmatter` and `supersedes_inferred` separately; `infer_supersedes=False` turns guessing off.
+1. **Ingest.** Every `*.md` note becomes `(:Note {id, title, type, date, body})`. Every `[[link]]` in the body becomes `(:Note)-[:LINKS {sentence}]->(:Note)`. A note whose frontmatter says `superseded_by: "[[newer-note]]"` gets a `SUPERSEDES` edge from the newer note (the author said so; no word list, no type check; the value must be exactly one link, so "not [[x]]" is ignored). A note without a valid field may get an edge guessed from a link sentence (*replaces / supersedes / overrides* a note of the same type; negations like "never replaces" are skipped; in "was replaced by [[new]]" only the link right after "by" counts). The rule is per note: a guess is dropped only for a note that already names its replacement. `ingest()` reports `supersedes_frontmatter` and `supersedes_inferred` separately; `infer_supersedes=False` turns guessing off.
 2. **Recall.** A question goes through four steps, all inside Relate:
    - vector `SEARCH` over the notes (multilingual-e5-base embeddings, local, no API key);
    - one graph hop from the top seeds, scored by seed score and neighbour similarity;
@@ -33,7 +33,7 @@ python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activ
 pip install relate-db==1.6.0 sentence-transformers
 python -c "from relate_vault_memory.ingest import ingest; print(ingest('demo-vault', 'store'))"
 python -c "from relate_vault_memory.retrieve import Memory; m = Memory('store'); print(m.recall('What is the current deadline for Project Gannet?')); m.close()"
-python tests/_test_relate_vault.py                  # 30 tests, fake embeddings, no download
+python tests/_test_relate_vault.py                  # 32 tests, fake embeddings, no download
 ```
 
 ## Numbers (read the caveats first)
@@ -64,7 +64,7 @@ Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`,
 
 ## Status
 
-Not finished. 30 tests pass and 33 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
+Not finished. 32 tests pass and 37 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
 
 ## License
 
