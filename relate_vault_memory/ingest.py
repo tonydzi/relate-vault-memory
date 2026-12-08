@@ -4,8 +4,9 @@
 What it does
     Reads the top-level *.md notes of a vault folder (no subfolders) and writes one
     Relate store where (:Note {id, title, type, date, body, src, rvm_embedding}) is a
-    node. A [[wikilink]] in the note BODY (heading lines skipped) that points to another
-    existing note becomes (:Note)-[:LINKS {sentence}]->(:Note); links to missing notes
+    node. A [[wikilink]] in the note BODY that points to another existing note becomes
+    (:Note)-[:LINKS {sentence}]->(:Note). "# heading" lines (CommonMark ATX) are skipped;
+    underlined "===" / "---" headings are read as plain text. Links to missing notes
     or to the note itself are dropped. A note whose frontmatter has
     superseded_by: "[[new]]" gets (new)-[:SUPERSEDES]->(note).
     The sentence that carries the link is kept on the edge, so an agent can see
