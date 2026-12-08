@@ -34,12 +34,14 @@ LINK_RX = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FM_RX = re.compile(r"^---\n(.*?)\n---\n", re.S)
 SENT_RX = re.compile(r"(?<=[.!?])\s+")
 E5_MODEL = "intfloat/multilingual-e5-base"
-# Words that mark "this note replaces the linked one". Honest provenance: written by the
-# author AFTER seeing the bench's temporal questions; English only; untested on other vaults.
 # Owner tag on every :Note this tool writes; re-ingest deletes only nodes with this tag.
 SRC = "relate-vault-memory"
+# Words that mark "this note replaces the linked one". Honest provenance: written by the
+# author AFTER seeing the bench's temporal questions; English only; untested on other vaults.
 SUPERSEDE_RX = re.compile(r"\b(replac(es|ing|ed)|supersed(es|ing|ed)|overrid(es|ing)|overridden)\b", re.I)
 PASSIVE_RX = re.compile(r"\b(replaced|superseded|overridden)\s+by\b", re.I)
+# A negated sentence ("does not replace [[old]]") is not a replacement (panel round 8, 08.12).
+NEGATION_RX = re.compile(r"\b(not|never)\b|n't\b", re.I)
 
 
 def parse_note(path):
@@ -129,7 +131,8 @@ def ingest(vault_dir, store_dir, embed=True):
     ntype = {i: notes[i][0].get("type", "") for i in ids}
     sup = []
     for e in edges:
-        if not (SUPERSEDE_RX.search(e["s"]) and ntype[e["a"]] == ntype[e["b"]]):
+        if not (SUPERSEDE_RX.search(e["s"]) and not NEGATION_RX.search(e["s"])
+                and ntype[e["a"]] == ntype[e["b"]]):
             continue
         # Passive voice ("was replaced by [[new]]") is written in the OLD note,
         # so the edge must point the other way: new -> old.

@@ -593,6 +593,41 @@ def test_empty_vault_keeps_store(context):
                 db.close()
 
 
+def test_negated_replace_no_supersedes(context):
+    """Create a replacement edge only for the affirmative decision."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        notes = {
+            "decision-old": "The old decision.",
+            "decision-a": "This never replaces [[decision-old]].",
+            "decision-b": "It hasn't superseded [[decision-old]].",
+            "decision-c": "This replaces [[decision-old]].",
+        }
+        for name, body in notes.items():
+            (vault / f"{name}.md").write_text(
+                f"---\ntype: decision\n---\n{body}\n",
+                encoding="utf-8",
+            )
+
+        store = root / "store"
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["supersedes"] == 1, result
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a)-[r:SUPERSEDES]->(b) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert edges == [
+                {"source": "decision-c", "target": "decision-old"}
+            ], edges
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -614,6 +649,7 @@ def main():
         test_foreign_vectors_do_not_crowd_limit,
         test_chain_ignores_foreign_supersedes,
         test_empty_vault_keeps_store,
+        test_negated_replace_no_supersedes,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts
