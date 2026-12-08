@@ -81,13 +81,14 @@ def embed_texts(texts, prefix="passage: "):
     return [v.tolist() for v in vecs]
 
 
-def ingest(vault_dir, store_dir, embed=True, infer_supersedes=None):
+def ingest(vault_dir, store_dir, embed=True, infer_supersedes=True):
     """Rebuild the Relate store from the vault: empties the store, then loads all notes and links.
 
     Only top-level *.md files of vault_dir are read (no subfolders yet).
-    SUPERSEDES edges: from frontmatter `superseded_by: "[[new]]"` when the vault has it;
-    otherwise guessed from link sentences ("replaces [[old]]"). infer_supersedes=None
-    picks that automatically, True forces the text guess, False forces frontmatter only.
+    SUPERSEDES edges: every note with frontmatter `superseded_by: "[[new]]"` (valid
+    target, not itself) gets new -> note. Notes without a valid field may still get an
+    edge guessed from link sentences ("replaces [[old]]") unless infer_supersedes=False.
+    Output counts both sources separately (supersedes_frontmatter / supersedes_inferred).
     Contract: one store mirrors ONE vault. Ingesting a second vault into the same
     store replaces the first one's notes (both carry the same src tag); use a
     separate store_dir per vault.
@@ -137,33 +138,44 @@ def ingest(vault_dir, store_dir, embed=True, infer_supersedes=None):
     ntype = {i: notes[i][0].get("type", "") for i in ids}
     sup = []
     # Explicit first: frontmatter `superseded_by: "[[new]]"` in the OLD note is the
-    # author's own statement, so it needs no word list. When ANY note in the vault
-    # carries it, the text guess below is skipped entirely: the vault already speaks
-    # for itself, and the in-sample word list must not add edges on top (09.12).
+    # author's own statement, so it needs no word list and no same-type check (the
+    # author decided). A target that is missing or the note itself is ignored.
     # updated: 2026-12-08
+    fm = {}
     for i in ids:
         m = LINK_RX.search(notes[i][0].get("superseded_by", ""))
-        if m:
-            new = m.group(1).strip().lower()
-            if new in notes and new != i:
-                sup.append({"a": new, "b": i, "s": "frontmatter superseded_by"})
-    explicit = bool(sup) if infer_supersedes is None else not infer_supersedes
-    for e in ([] if explicit else edges):
+        new = m.group(1).strip().lower() if m else ""
+        if new in notes and new != i:
+            fm[i] = new
+    sup = [{"a": new, "b": old, "s": "frontmatter superseded_by"} for old, new in fm.items()]
+    # Text guess, per note: a sentence-based edge is dropped when its OLD note already
+    # states its replacement in frontmatter (the note speaks for itself), and kept for
+    # every other note. Panel 08.12 (Codex, Grok): a vault-wide on/off switch let one
+    # explicit note silently erase all guessed replacements elsewhere.
+    guessed = []
+    for e in (edges if infer_supersedes else []):
         if not (SUPERSEDE_RX.search(e["s"]) and not NEGATION_RX.search(e["s"])
                 and ntype[e["a"]] == ntype[e["b"]]):
             continue
         # Passive voice ("was replaced by [[new]]") is written in the OLD note,
         # so the edge must point the other way: new -> old.
-        sup.append({"a": e["b"], "b": e["a"], "s": e["s"]} if PASSIVE_RX.search(e["s"]) else e)
+        g = {"a": e["b"], "b": e["a"], "s": e["s"]} if PASSIVE_RX.search(e["s"]) else e
+        if g["b"] not in fm:
+            guessed.append(g)
     # One edge per (new, old) pair, so the reported count equals the edges in the graph
-    # even when frontmatter and a sentence name the same pair (infer_supersedes=True).
-    sup = list({(e["a"], e["b"]): e for e in reversed(sup)}.values())
+    # (a note can link the same target in two sentences).
+    guessed = list({(e["a"], e["b"]): e for e in reversed(guessed)}.values())
+    sup += guessed
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
                "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup, "src": SRC})
     db.flush()
     # Count only our own notes: node_count() would include foreign nodes in a shared store.
     n_ours = db.execute("MATCH (n:Note {src: $src}) RETURN count(n) AS c", {"src": SRC}).data[0]["c"]
-    out = {"notes": n_ours, "links": len(edges), "supersedes": len(sup),
+    # links = distinct (from, to) pairs, i.e. LINKS relationships in the graph; a note
+    # linking the same target twice is one relationship (MERGE), not two.
+    out = {"notes": n_ours, "links": len({(e["a"], e["b"]) for e in edges}),
+           "supersedes": len(sup), "supersedes_frontmatter": len(fm),
+           "supersedes_inferred": len(guessed),
            "seconds": round(time.time() - t0, 2)}
     db.close()
     return out

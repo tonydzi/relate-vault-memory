@@ -7,7 +7,7 @@ Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com). Work in p
 
 ## What it does
 
-1. **Ingest.** Every `*.md` note becomes `(:Note {id, title, type, date, body})`. Every `[[link]]` in the body becomes `(:Note)-[:LINKS {sentence}]->(:Note)`. A note whose frontmatter says `superseded_by: "[[newer-note]]"` gets a `SUPERSEDES` edge from the newer note. Only for a vault with no such field at all, the edge is guessed from the link sentence (*replaces / supersedes / overrides* a note of the same type; negations like "never replaces" are skipped). `ingest(..., infer_supersedes=True/False)` forces either way.
+1. **Ingest.** Every `*.md` note becomes `(:Note {id, title, type, date, body})`. Every `[[link]]` in the body becomes `(:Note)-[:LINKS {sentence}]->(:Note)`. A note whose frontmatter says `superseded_by: "[[newer-note]]"` gets a `SUPERSEDES` edge from the newer note (the author said so; no word list, no type check). A note without a valid field may get an edge guessed from a link sentence (*replaces / supersedes / overrides* a note of the same type; negations like "never replaces" are skipped). The rule is per note: a guess is dropped only for a note that already names its replacement. `ingest()` reports `supersedes_frontmatter` and `supersedes_inferred` separately; `infer_supersedes=False` turns guessing off.
 2. **Recall.** A question goes through four steps, all inside Relate:
    - vector `SEARCH` over the notes (multilingual-e5-base embeddings, local, no API key);
    - one graph hop from the top seeds, scored by seed score and neighbour similarity;
@@ -33,7 +33,7 @@ python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activ
 pip install relate-db==1.6.0 sentence-transformers
 python -c "from relate_vault_memory.ingest import ingest; print(ingest('demo-vault', 'store'))"
 python -c "from relate_vault_memory.retrieve import Memory; m = Memory('store'); print(m.recall('What is the current deadline for Project Gannet?')); m.close()"
-python tests/_test_relate_vault.py                  # 26 tests, fake embeddings, no download
+python tests/_test_relate_vault.py                  # 30 tests, fake embeddings, no download
 ```
 
 ## Numbers (read the caveats first)
@@ -51,7 +51,7 @@ Benchmark: memory-bench v0.1 from our earlier project [sqlite-graph-memory](http
 Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`, n=6): 0.92 here, 0.25 for the best other system. On `temporal` questions the answer accuracy is 1.00 (10 of 10).
 
 **Caveats, honestly:**
-- **In-sample.** The typed hop was written after we had seen the benchmark's question classes. Replacement edges now come from the notes' own `superseded_by` field (same 10 pairs, same scores); the word list written after seeing the questions is only a fallback for vaults without that field. These numbers show the design works on this data, not that it generalises. A held-out test on real notes is next.
+- **In-sample.** The typed hop was written after we had seen the benchmark's question classes. Replacement edges in the demo vault now come from the notes' own `superseded_by` field: 10 from frontmatter, 0 guessed (checked by a test against the vault files). The word list written after seeing the questions still exists for notes without that field. These numbers show the design works on this data, not that it generalises. A held-out test on real notes is next.
 - **Synthetic data only**, and the benchmark is our own.
 - **Where it loses:** it abstains on unanswerable questions less often than sqlite-graph-memory (0.36 vs 0.45) and wrongly abstains more often than bm25 (0.16 vs 0.04).
 - English-only replacement words; only top-level `*.md` files are read.
@@ -64,7 +64,7 @@ Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`,
 
 ## Status
 
-Not finished. 26 tests pass and 28 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
+Not finished. 30 tests pass and 33 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
 
 ## License
 

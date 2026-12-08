@@ -673,33 +673,32 @@ def test_frontmatter_superseded_by(context):
         root = Path(temp_dir)
         vault = root / "vault"
         vault.mkdir()
-        (vault / "decision-old.md").write_text(
-            '---\ntype: decision\nsuperseded_by: "[[decision-new]]"\n---\nOld decision.\n',
+        (vault / "old.md").write_text(
+            '---\ntype: decision\nsuperseded_by: "[[new]]"\n---\nOld.\n',
             encoding="utf-8",
         )
-        (vault / "decision-new.md").write_text(
-            "---\ntype: decision\n---\nNew decision.\n", encoding="utf-8"
+        (vault / "new.md").write_text(
+            "---\ntype: decision\n---\nNew.\n", encoding="utf-8"
         )
-
         store = root / "store"
         result = ingest_module.ingest(vault, store, embed=False)
         assert result["supersedes"] == 1, result
+        assert result["supersedes_frontmatter"] == 1, result
+        assert result["supersedes_inferred"] == 0, result
 
         db = relate.Database(str(store))
         try:
             edges = db.execute(
-                "MATCH (a)-[r:SUPERSEDES]->(b) "
+                "MATCH (a)-[:SUPERSEDES]->(b) "
                 "RETURN a.id AS source, b.id AS target"
             ).data
-            assert edges == [
-                {"source": "decision-new", "target": "decision-old"}
-            ], edges
+            assert edges == [{"source": "new", "target": "old"}], edges
         finally:
             db.close()
 
 
-def test_frontmatter_disables_text_guess(context):
-    """Default to frontmatter only, while allowing text inference to be forced."""
+def test_mixed_vault_per_note(context):
+    """Keep text inference for other notes when one note has frontmatter."""
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         vault = root / "vault"
@@ -713,29 +712,60 @@ def test_frontmatter_disables_text_guess(context):
         for name, text in notes.items():
             (vault / f"{name}.md").write_text(text, encoding="utf-8")
 
-        for infer, expected in (
-            (None, {("new-fm", "old-fm")}),
-            (True, {("new-fm", "old-fm"), ("new-text", "old-text")}),
-        ):
-            store = root / ("default" if infer is None else "forced")
-            result = ingest_module.ingest(
-                vault, store, embed=False, infer_supersedes=infer
-            )
-            assert result["supersedes"] == len(expected), result
-            db = relate.Database(str(store))
-            try:
-                edges = db.execute(
-                    "MATCH (a)-[r:SUPERSEDES]->(b) "
-                    "RETURN a.id AS source, b.id AS target"
-                ).data
-                assert len(edges) == len(expected), edges
-                assert {(e["source"], e["target"]) for e in edges} == expected, edges
-            finally:
-                db.close()
+        store = root / "store"
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["supersedes"] == 2, result
+        assert result["supersedes_frontmatter"] == 1, result
+        assert result["supersedes_inferred"] == 1, result
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a)-[:SUPERSEDES]->(b) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert len(edges) == 2, edges
+            assert {(e["source"], e["target"]) for e in edges} == {
+                ("new-fm", "old-fm"),
+                ("new-text", "old-text"),
+            }, edges
+        finally:
+            db.close()
+
+
+def test_text_dropped_for_explicit_note(context):
+    """Prefer the old note's explicit replacement over a conflicting text guess."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        notes = {
+            "old": '---\ntype: decision\nsuperseded_by: "[[a]]"\n---\nOld.\n',
+            "a": "---\ntype: decision\n---\nA.\n",
+            "b": "---\ntype: decision\n---\nThis replaces [[old]].\n",
+        }
+        for name, text in notes.items():
+            (vault / f"{name}.md").write_text(text, encoding="utf-8")
+
+        store = root / "store"
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["supersedes"] == 1, result
+        assert result["supersedes_frontmatter"] == 1, result
+        assert result["supersedes_inferred"] == 0, result
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a)-[:SUPERSEDES]->(b) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert edges == [{"source": "a", "target": "old"}], edges
+        finally:
+            db.close()
 
 
 def test_frontmatter_missing_target_ignored(context):
-    """Ignore invalid frontmatter and fall back to text inference."""
+    """Ignore missing and self targets while retaining a separate text edge."""
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         vault = root / "vault"
@@ -752,11 +782,13 @@ def test_frontmatter_missing_target_ignored(context):
         store = root / "store"
         result = ingest_module.ingest(vault, store, embed=False)
         assert result["supersedes"] == 1, result
+        assert result["supersedes_frontmatter"] == 0, result
+        assert result["supersedes_inferred"] == 1, result
 
         db = relate.Database(str(store))
         try:
             edges = db.execute(
-                "MATCH (a)-[r:SUPERSEDES]->(b) "
+                "MATCH (a)-[:SUPERSEDES]->(b) "
                 "RETURN a.id AS source, b.id AS target"
             ).data
             assert edges == [{"source": "new", "target": "old"}], edges
@@ -764,8 +796,42 @@ def test_frontmatter_missing_target_ignored(context):
             db.close()
 
 
-def test_supersedes_count_dedup(context):
-    """Count a pair only once when frontmatter and text both name it."""
+def test_force_frontmatter_only(context):
+    """Disable text inference while retaining valid frontmatter edges."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        notes = {
+            "old-fm": '---\ntype: decision\nsuperseded_by: "[[new-fm]]"\n---\nOld.\n',
+            "new-fm": "---\ntype: decision\n---\nNew.\n",
+            "old-text": "---\ntype: decision\n---\nOld.\n",
+            "new-text": "---\ntype: decision\n---\nThis replaces [[old-text]].\n",
+        }
+        for name, text in notes.items():
+            (vault / f"{name}.md").write_text(text, encoding="utf-8")
+
+        store = root / "store"
+        result = ingest_module.ingest(
+            vault, store, embed=False, infer_supersedes=False
+        )
+        assert result["supersedes"] == 1, result
+        assert result["supersedes_frontmatter"] == 1, result
+        assert result["supersedes_inferred"] == 0, result
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a)-[:SUPERSEDES]->(b) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert edges == [{"source": "new-fm", "target": "old-fm"}], edges
+        finally:
+            db.close()
+
+
+def test_frontmatter_ignores_type(context):
+    """Create an explicit frontmatter edge even when note types differ."""
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         vault = root / "vault"
@@ -775,20 +841,19 @@ def test_supersedes_count_dedup(context):
             encoding="utf-8",
         )
         (vault / "new.md").write_text(
-            "---\ntype: decision\n---\nThis replaces [[old]].\n",
-            encoding="utf-8",
+            "---\ntype: project\n---\nNew.\n", encoding="utf-8"
         )
 
         store = root / "store"
-        result = ingest_module.ingest(
-            vault, store, embed=False, infer_supersedes=True
-        )
+        result = ingest_module.ingest(vault, store, embed=False)
         assert result["supersedes"] == 1, result
+        assert result["supersedes_frontmatter"] == 1, result
+        assert result["supersedes_inferred"] == 0, result
 
         db = relate.Database(str(store))
         try:
             edges = db.execute(
-                "MATCH (a)-[r:SUPERSEDES]->(b) "
+                "MATCH (a)-[:SUPERSEDES]->(b) "
                 "RETURN a.id AS source, b.id AS target"
             ).data
             assert edges == [{"source": "new", "target": "old"}], edges
@@ -796,33 +861,104 @@ def test_supersedes_count_dedup(context):
             db.close()
 
 
-def test_force_frontmatter_only(context):
-    """Disable text inference even when no frontmatter edge exists."""
+def test_links_count_unique(context):
+    """Count repeated links to the same target as one graph relationship."""
     with tempfile.TemporaryDirectory() as temp_dir:
         root = Path(temp_dir)
         vault = root / "vault"
         vault.mkdir()
-        (vault / "old.md").write_text(
-            "---\ntype: decision\n---\nOld.\n", encoding="utf-8"
-        )
-        (vault / "new.md").write_text(
-            "---\ntype: decision\n---\nThis replaces [[old]].\n",
+        (vault / "source.md").write_text(
+            "First see [[target]]. Then see [[target]] again.\n",
             encoding="utf-8",
         )
+        (vault / "target.md").write_text("Target.\n", encoding="utf-8")
 
         store = root / "store"
-        result = ingest_module.ingest(
-            vault, store, embed=False, infer_supersedes=False
-        )
-        assert result["supersedes"] == 0, result
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["links"] == 1, result
 
         db = relate.Database(str(store))
         try:
             edges = db.execute(
-                "MATCH (a)-[r:SUPERSEDES]->(b) "
+                "MATCH (a)-[:LINKS]->(b) "
                 "RETURN a.id AS source, b.id AS target"
             ).data
-            assert edges == [], edges
+            assert edges == [{"source": "source", "target": "target"}], edges
+        finally:
+            db.close()
+
+
+def test_demo_vault_all_frontmatter(context):
+    """Match demo supersession edges to the frontmatter in the source files."""
+    vault = Path(__file__).resolve().parent.parent / "demo-vault"
+    expected = set()
+    for path in vault.glob("*.md"):
+        text = path.read_text(encoding="utf-8")
+        frontmatter = re.match(r"\A---\r?\n(.*?)\r?\n---\r?\n", text, re.S)
+        if frontmatter:
+            field = re.search(
+                r'(?m)^superseded_by:\s*"?\[\[([^\]|#]+)'
+                r'(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]"?\s*$',
+                frontmatter.group(1),
+            )
+            if field:
+                expected.add((field.group(1).strip().lower(), path.stem.lower()))
+
+    assert len(expected) == 10, expected
+    with tempfile.TemporaryDirectory() as temp_dir:
+        store = Path(temp_dir) / "store"
+        result = ingest_module.ingest(vault, store, embed=False)
+        assert result["notes"] == 202, result
+        assert result["supersedes"] == 10, result
+        assert result["supersedes_frontmatter"] == 10, result
+        assert result["supersedes_inferred"] == 0, result
+
+        db = relate.Database(str(store))
+        try:
+            edges = db.execute(
+                "MATCH (a)-[:SUPERSEDES]->(b) "
+                "RETURN a.id AS source, b.id AS target"
+            ).data
+            assert len(edges) == 10, edges
+            assert {(e["source"], e["target"]) for e in edges} == expected, edges
+        finally:
+            db.close()
+
+
+def test_guessed_pair_counted_once(context):
+    """Count repeated inferred replacements of the same note only once."""
+    import tempfile
+    from pathlib import Path
+
+    import relate
+
+    from relate_vault_memory.ingest import ingest
+
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        store = Path(tmp) / "store"
+        vault.mkdir()
+        (vault / "decision-old.md").write_text(
+            "---\ntype: decision\n---\nOld decision.\n", encoding="utf-8"
+        )
+        (vault / "decision-new.md").write_text(
+            "---\ntype: decision\n---\n"
+            "This replaces [[decision-old]]. "
+            "It also supersedes [[decision-old]].\n",
+            encoding="utf-8",
+        )
+
+        result = ingest(vault, store, embed=False)
+
+        assert result["supersedes"] == 1
+        assert result["supersedes_inferred"] == 1
+
+        db = relate.Database(str(store))
+        try:
+            count = db.execute(
+                "MATCH ()-[r:SUPERSEDES]->() RETURN count(r) AS c"
+            ).data[0]["c"]
+            assert count == 1
         finally:
             db.close()
 
@@ -851,11 +987,15 @@ def main():
         test_negated_replace_no_supersedes,
         test_negation_each_form,
         test_wanted_types_punctuation,
+        test_guessed_pair_counted_once,
         test_frontmatter_superseded_by,
-        test_frontmatter_disables_text_guess,
+        test_mixed_vault_per_note,
+        test_text_dropped_for_explicit_note,
         test_frontmatter_missing_target_ignored,
-        test_supersedes_count_dedup,
         test_force_frontmatter_only,
+        test_frontmatter_ignores_type,
+        test_links_count_unique,
+        test_demo_vault_all_frontmatter,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts
