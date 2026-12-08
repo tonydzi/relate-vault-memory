@@ -472,6 +472,95 @@ def test_foreign_note_isolated(context):
             memory.close()
 
 
+def test_foreign_vectors_do_not_crowd_limit(context):
+    """Foreign embedding properties must not occupy owned vector search slots."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "ours.md").write_text("Our note.\n", encoding="utf-8")
+        store = root / "store"
+        query_vector = [1.0, 0.0, 0.0]
+
+        db = relate.Database(str(store))
+        try:
+            for i in range(5):
+                db.execute(
+                    "CREATE (:Note {id: $id, embedding: $embedding})",
+                    {"id": f"foreign-{i}", "embedding": query_vector},
+                )
+            db.flush()
+        finally:
+            db.close()
+
+        original_embed = ingest_module.embed_texts
+        try:
+            ingest_module.embed_texts = lambda texts, prefix="passage: ": [
+                [0.0, 1.0, 0.0] for _ in texts
+            ]
+            ingest_module.ingest(vault, store, embed=True)
+        finally:
+            ingest_module.embed_texts = original_embed
+
+        class QueryModel(FakeModel):
+            """Return the exact vector stored on each foreign note."""
+
+            def encode(self, texts, normalize_embeddings=True):
+                assert normalize_embeddings is True
+                return [FakeVector(query_vector) for _ in texts]
+
+        memory = Memory(store, model=QueryModel())
+        try:
+            result = memory.recall("Find our note", k=1)
+            assert result["ranked"] == ["ours"], result
+        finally:
+            memory.close()
+
+
+def test_chain_ignores_foreign_supersedes(context):
+    """Ignore foreign edges and paths when finding owned chain endpoints."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        for name, body in (
+            ("decision-old", "The old decision."),
+            ("decision-new", "This replaces [[decision-old]]."),
+            ("decision-detached", "An unrelated decision."),
+        ):
+            (vault / f"{name}.md").write_text(
+                f"---\ntitle: {name}\ntype: decision\n---\n{body}\n",
+                encoding="utf-8",
+            )
+
+        store = root / "store"
+        original_embed = ingest_module.embed_texts
+        try:
+            ingest_module.embed_texts = lambda texts, prefix="passage: ": [
+                [1.0, 0.0, 0.0] for _ in texts
+            ]
+            ingest_module.ingest(vault, store, embed=True)
+        finally:
+            ingest_module.embed_texts = original_embed
+
+        memory = Memory(store, model=FakeModel())
+        try:
+            memory.db.execute(
+                "MATCH (old:Note {id: 'decision-old', src: $src}), "
+                "(new:Note {id: 'decision-new', src: $src}), "
+                "(detached:Note {id: 'decision-detached', src: $src}) "
+                "CREATE (foreign:Note {id: 'foreign-newer', type: 'decision'}), "
+                "(foreign)-[:SUPERSEDES]->(new), "
+                "(old)-[:SUPERSEDES]->(foreign), "
+                "(foreign)-[:SUPERSEDES]->(detached)",
+                {"src": ingest_module.SRC},
+            )
+            assert memory._chain_end("decision-old", "current") == "decision-new"
+            assert memory._chain_end("decision-new", "original") == "decision-old"
+        finally:
+            memory.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -490,6 +579,8 @@ def main():
         test_recall_time_none_without_chain,
         test_wipe_keeps_foreign_note,
         test_foreign_note_isolated,
+        test_foreign_vectors_do_not_crowd_limit,
+        test_chain_ignores_foreign_supersedes,
     )
     failures = 0
     original_embed_texts = ingest_module.embed_texts

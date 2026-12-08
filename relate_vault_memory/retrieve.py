@@ -45,7 +45,7 @@ class Memory:
         self.db = relate.Database(str(store_dir))
         # Index creation is idempotent: a reopened store keeps it.
         try:
-            self.db.execute("CREATE VECTOR INDEX note_embed IF NOT EXISTS FOR (n:Note) ON n.embedding")
+            self.db.execute("CREATE VECTOR INDEX rvm_note_embed IF NOT EXISTS FOR (n:Note) ON n.rvm_embedding")
         except relate.RelateError:
             pass
         self._model = model
@@ -67,17 +67,19 @@ class Memory:
         'time': 'current' | 'original' | None}.
         """
         qv = self._embed(question)
-        # Step 1: semantic seeds from Relate's vector index.
+        # Step 1: semantic seeds from Relate's vector index. The index is built on
+        # rvm_embedding, which only this tool writes, so foreign :Note vectors are
+        # not in it and cannot take LIMIT k slots (no post-filter needed).
         seeds = self._rows(
-            "MATCH (n:Note) SEARCH n IN (VECTOR INDEX note_embed FOR $q LIMIT $k) SCORE AS s "
-            "WHERE n.src = $src RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k, "src": SRC})
+            "MATCH (n:Note) SEARCH n IN (VECTOR INDEX rvm_note_embed FOR $q LIMIT $k) SCORE AS s "
+            "RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k})
         score = {r["id"]: r["s"] for r in seeds}
         top = [r["id"] for r in seeds[:SEEDS]]
         # Step 2: one hop from the seeds, scored in the same engine.
         hops = self._rows(
             "MATCH (s:Note {src: $src})-[r:LINKS]-(n:Note {src: $src}) WHERE s.id IN $seeds "
             "RETURN s.id AS seed, n.id AS id, r.sentence AS why, "
-            "vector.similarity.cosine(n.embedding, $q) AS sim", {"seeds": top, "q": qv, "src": SRC})
+            "vector.similarity.cosine(n.rvm_embedding, $q) AS sim", {"seeds": top, "q": qv, "src": SRC})
         for h in hops:
             via = HOP_WEIGHT * score.get(h["seed"], 0) + (1 - HOP_WEIGHT) * h["sim"]
             if via > score.get(h["id"], -1):
@@ -120,8 +122,11 @@ class Memory:
     def _chain_end(self, nid, when):
         """Newest (no incoming SUPERSEDES) or oldest (no outgoing) note in nid's chain, or None."""
         rows = self._rows(
-            "MATCH (d:Note {id: $id, src: $src})-[:SUPERSEDES*0..10]-(x:Note {src: $src}) "
-            "OPTIONAL MATCH (x)<-[i:SUPERSEDES]-() OPTIONAL MATCH (x)-[o:SUPERSEDES]->() "
+            "MATCH p = (d:Note {id: $id, src: $src})-[:SUPERSEDES*0..10]-(x:Note {src: $src}) "
+            # every node on the path is ours, and only edges between our notes count
+            "WHERE all(m IN nodes(p) WHERE m.src = $src) "
+            "OPTIONAL MATCH (x)<-[i:SUPERSEDES]-(:Note {src: $src}) "
+            "OPTIONAL MATCH (x)-[o:SUPERSEDES]->(:Note {src: $src}) "
             "RETURN x.id AS id, count(DISTINCT i) AS ins, count(DISTINCT o) AS outs", {"id": nid, "src": SRC})
         if len(rows) < 2:
             return None

@@ -3,7 +3,7 @@
 
 What it does
     Reads every *.md note in a vault folder, and writes one Relate store where
-    (:Note {id, title, type, date, body, embedding}) is a node and every
+    (:Note {id, title, type, date, body, src, rvm_embedding}) is a node and every
     [[wikilink]] found in the note BODY becomes (:Note)-[:LINKS {sentence}]->(:Note).
     The sentence that carries the link is kept on the edge, so an agent can see
     WHY two notes are connected, not only that they are.
@@ -98,6 +98,9 @@ def ingest(vault_dir, store_dir, embed=True):
     # Only nodes this tool wrote (src = SRC) are removed; other :Note nodes and any
     # other label in a shared store are left alone (panel 08.12: a bare :Note wipe
     # deleted foreign notes). updated: 2026-12-08
+    # Known contract: DETACH also drops relationships that foreign nodes drew TO our
+    # notes, because the notes themselves are recreated. A shared store that needs
+    # such edges must re-create them after ingest; this tool does not track them.
     db.execute("MATCH (n:Note {src: $src}) DETACH DELETE n", {"src": SRC})
     rows = []
     for n, i in enumerate(ids):
@@ -105,7 +108,9 @@ def ingest(vault_dir, store_dir, embed=True):
         row = {"id": i, "title": f.get("title", i), "type": f.get("type", ""),
                "date": f.get("date", ""), "body": body, "src": SRC}
         if vecs:
-            row["embedding"] = vecs[n]
+            # Own property name: the vector index covers only nodes that have it, so
+            # foreign :Note vectors in a shared store never take LIMIT k slots.
+            row["rvm_embedding"] = vecs[n]
         rows.append(row)
     db.execute("UNWIND $rows AS r MERGE (n:Note {id: r.id, src: r.src}) SET n += r", {"rows": rows})
     edges = [{"a": i, "b": t, "s": s} for i in ids for t, s in notes[i][2] if t in notes and t != i]
