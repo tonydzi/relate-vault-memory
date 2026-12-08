@@ -1,0 +1,94 @@
+# -*- coding: utf-8 -*-
+"""retrieve.py: hybrid recall over a Relate vault graph (vector SEARCH + one graph hop).
+
+What it does
+    1. Vector index lookup inside Relate (Cypher SEARCH ... IN VECTOR INDEX) finds
+       the notes whose meaning is closest to the question, even with zero shared words.
+    2. One Cypher query walks LINKS from the best seeds and scores each neighbour
+       by its own similarity to the question. This is how a question about
+       "the tool behind the project that does X" reaches the tool note: the
+       project matches by meaning, the tool only by the link.
+    3. Returns note ids best first, plus the edge sentences that explain each hop.
+
+Input / output
+    Memory(store_dir).recall(question, k=10) -> {'ranked': [ids], 'hops': [...]}.
+
+What it does not do
+    It does not write answers or call an LLM. Answer extraction lives in the bench
+    adapter, so retrieval quality is measured on its own.
+
+updated: 2026-12-08
+"""
+import relate
+
+E5_MODEL = "intfloat/multilingual-e5-base"
+SEEDS = 3          # how many vector hits we expand through the graph
+HOP_WEIGHT = 0.5   # share of the seed score a neighbour inherits; fixed before the first run
+
+
+class Memory:
+    def __init__(self, store_dir, model=None):
+        self.db = relate.Database(str(store_dir))
+        # Index creation is idempotent: a reopened store keeps it.
+        try:
+            self.db.execute("CREATE VECTOR INDEX note_embed IF NOT EXISTS FOR (n:Note) ON n.embedding")
+        except relate.RelateError:
+            pass
+        self._model = model
+
+    def _embed(self, q):
+        if self._model is None:
+            from sentence_transformers import SentenceTransformer
+            self._model = SentenceTransformer(E5_MODEL)
+        return self._model.encode(["query: " + q], normalize_embeddings=True)[0].tolist()
+
+    def _rows(self, cypher, params):
+        # QueryResult.data is already a list of {column: value} dicts.
+        return self.db.execute(cypher, params).data
+
+    def recall(self, question, k=10):
+        qv = self._embed(question)
+        # Step 1: semantic seeds from Relate's vector index.
+        seeds = self._rows(
+            "MATCH (n:Note) SEARCH n IN (VECTOR INDEX note_embed FOR $q LIMIT $k) SCORE AS s "
+            "RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k})
+        score = {r["id"]: r["s"] for r in seeds}
+        top = [r["id"] for r in seeds[:SEEDS]]
+        # Step 2: one hop from the seeds, scored in the same engine.
+        hops = self._rows(
+            "MATCH (s:Note)-[r:LINKS]-(n:Note) WHERE s.id IN $seeds "
+            "RETURN s.id AS seed, n.id AS id, r.sentence AS why, "
+            "vector.similarity.cosine(n.embedding, $q) AS sim", {"seeds": top, "q": qv})
+        for h in hops:
+            via = HOP_WEIGHT * score.get(h["seed"], 0) + (1 - HOP_WEIGHT) * h["sim"]
+            if via > score.get(h["id"], -1):
+                score[h["id"]] = via
+        ranked = sorted(score, key=lambda i: (-score[i], i))
+        # Step 3: typed hop. If the question names a note type (tool, team, site...)
+        # other than the best seed's own type, the answer most likely sits one LINK
+        # away from that seed in a note of the named type: put those right after it.
+        if top:
+            wanted = self._wanted_types(question) - {self._type(top[0])}
+            typed = sorted({h["id"] for h in hops if h["seed"] == top[0] and self._type(h["id"]) in wanted},
+                           key=lambda i: -score[i])
+            if typed:
+                ranked = [top[0]] + typed + [i for i in ranked if i != top[0] and i not in typed]
+        ranked = ranked[:k]
+        return {"ranked": ranked, "hops": [h for h in hops if h["id"] in ranked[:3]]}
+
+    def _types(self):
+        """note id -> type, read once from the graph (the label vocabulary of this vault)."""
+        if not hasattr(self, "_tmap"):
+            self._tmap = {r["id"]: r["t"] for r in self._rows("MATCH (n:Note) RETURN n.id AS id, n.type AS t", {})}
+        return self._tmap
+
+    def _type(self, nid):
+        return self._types().get(nid, "")
+
+    def _wanted_types(self, question):
+        """Note types the question names as words, e.g. 'tool' in '...the tool written in...'."""
+        words = set(question.lower().replace("?", " ").split())
+        return {t for t in set(self._types().values()) if t and t in words}
+
+    def close(self):
+        self.db.close()
