@@ -34,6 +34,8 @@ LINK_RX = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FM_RX = re.compile(r"^---\n(.*?)\n---\n", re.S)
 SENT_RX = re.compile(r"(?<=[.!?])\s+")
 E5_MODEL = "intfloat/multilingual-e5-base"
+# Words that mark "this note replaces the linked one". Fixed list, chosen before the run.
+SUPERSEDE_RX = re.compile(r"\b(replac(es|ing|ed)|supersed(es|ing|ed)|overrid(es|ing))\b", re.I)
 
 
 def parse_note(path):
@@ -95,8 +97,15 @@ def ingest(vault_dir, store_dir, embed=True):
     edges = [{"a": i, "b": t, "s": s} for i in ids for t, s in notes[i][2] if t in notes and t != i]
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
                "MERGE (a)-[r:LINKS]->(b) SET r.sentence = e.s", {"es": edges})
+    # A link whose own sentence says the note replaces its target is also a typed
+    # SUPERSEDES edge (new -> old). This is what lets the graph answer "current" vs
+    # "original" without an LLM: walk the chain, take the end.
+    sup = [e for e in edges if SUPERSEDE_RX.search(e["s"])]
+    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
+               "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup})
     db.flush()
-    out = {"notes": db.node_count(), "links": db.relationship_count(), "seconds": round(time.time() - t0, 2)}
+    out = {"notes": db.node_count(), "links": len(edges), "supersedes": len(sup),
+           "seconds": round(time.time() - t0, 2)}
     db.close()
     return out
 

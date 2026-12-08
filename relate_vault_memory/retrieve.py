@@ -73,8 +73,36 @@ class Memory:
                            key=lambda i: -score[i])
             if typed:
                 ranked = [top[0]] + typed + [i for i in ranked if i != top[0] and i not in typed]
+        # Step 4: time. "current" / "originally" questions walk the SUPERSEDES chain
+        # of the best seed inside Relate and put the end of the chain first.
+        when = self._time_intent(question)
+        if when and top:
+            end = self._chain_end(top[0], when)
+            if end:
+                ranked = [end] + [i for i in ranked if i != end]
         ranked = ranked[:k]
-        return {"ranked": ranked, "hops": [h for h in hops if h["id"] in ranked[:3]]}
+        return {"ranked": ranked, "hops": [h for h in hops if h["id"] in ranked[:3]], "time": when}
+
+    @staticmethod
+    def _time_intent(question):
+        """'current' or 'original' when the question asks about a point in a change history."""
+        q = question.lower()
+        if any(w in q for w in ("current", "currently", "now", "latest")):
+            return "current"
+        if any(w in q for w in ("originally", "original", "first set", "initially")):
+            return "original"
+        return None
+
+    def _chain_end(self, nid, when):
+        """Newest (no incoming SUPERSEDES) or oldest (no outgoing) note in nid's chain, or None."""
+        rows = self._rows(
+            "MATCH (d:Note {id: $id})-[:SUPERSEDES*0..10]-(x:Note) "
+            "OPTIONAL MATCH (x)<-[i:SUPERSEDES]-() OPTIONAL MATCH (x)-[o:SUPERSEDES]->() "
+            "RETURN x.id AS id, count(DISTINCT i) AS ins, count(DISTINCT o) AS outs", {"id": nid})
+        if len(rows) < 2:
+            return None
+        pick = sorted({r["id"] for r in rows if (r["ins"] == 0 if when == "current" else r["outs"] == 0)})
+        return pick[0] if len(pick) == 1 else None
 
     def _types(self):
         """note id -> type, read once from the graph (the label vocabulary of this vault)."""

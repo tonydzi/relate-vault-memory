@@ -47,10 +47,12 @@ class Adapter:
         self.blob = "\n".join(self.raw.values()).lower()
 
     def ask(self, question):
-        ranked = self.mem.recall(question, k=10)["ranked"]
+        r = self.mem.recall(question, k=10)
+        ranked = r["ranked"]
         unknown = [w for w in CAP_RX.findall(question)
                    if w not in QWORDS and re.sub(r"'s$", "", w.lower()) not in self.blob]
-        nid, sent, _ = best_sentence(question, ranked, self.raw.get)
+        # When the graph resolved a time question, read the answer from that one note only.
+        nid, sent, _ = best_sentence(question, ranked, self.raw.get, depth=1 if r.get("time") else 3)
         if unknown or not sent:
             return {"retrieved": ranked, "answer": None, "citations": []}
         return {"retrieved": ranked, "answer": sent, "citations": [{"note": nid, "quote": sent}]}
