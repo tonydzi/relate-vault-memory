@@ -8,8 +8,8 @@ What it does
              shared extractive answer (_extract.best_sentence) over the top notes,
              so the answer column compares retrieval, not a reader.
 
-Abstention rule, copied unchanged from the bench's bm25 reference row and fixed
-before our first run: abstain if a capitalized word of the question occurs in no note.
+Abstention rule, copied unchanged from the bench's bm25 reference row (bench/adapters/bm25.py):
+abstain if a capitalized word of the question occurs in no note.
 
 updated: 2026-12-08
 """
@@ -26,7 +26,10 @@ QWORDS = {"In", "What", "Which", "Who", "When", "Where", "How", "Under", "Projec
 
 
 class Adapter:
+    """memory-bench adapter: one Relate store per run, built from the bench vault."""
+
     def info(self):
+        """Leaderboard metadata: version, url and every tuned knob, so a reader sees them."""
         import relate
         from relate_vault_memory import retrieve
         return {"version": "0.1.0 (relate-db %s)" % getattr(relate, "__version__", "?"),
@@ -38,6 +41,7 @@ class Adapter:
                            "abstain": "bm25 rule: capitalized question word found in no note"}}
 
     def setup(self, vault_dir, work_dir):
+        """Ingest the bench vault into a fresh Relate store under work_dir (questions never seen here)."""
         from relate_vault_memory.ingest import ingest
         from relate_vault_memory.retrieve import Memory
         store = Path(work_dir) / "store"
@@ -47,6 +51,7 @@ class Adapter:
         self.blob = "\n".join(self.raw.values()).lower()
 
     def ask(self, question):
+        """Recall, then extract one verbatim sentence as answer and citation, or abstain (answer=None)."""
         r = self.mem.recall(question, k=10)
         ranked = r["ranked"]
         unknown = [w for w in CAP_RX.findall(question)
@@ -59,4 +64,5 @@ class Adapter:
 
 
 def make(**kwargs):
+    """Factory the bench harness calls; this adapter takes no options."""
     return Adapter()

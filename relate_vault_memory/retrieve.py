@@ -19,14 +19,25 @@ What it does not do
 
 updated: 2026-12-08
 """
+import re
+
 import relate
 
 E5_MODEL = "intfloat/multilingual-e5-base"
 SEEDS = 3          # how many vector hits we expand through the graph
-HOP_WEIGHT = 0.5   # share of the seed score a neighbour inherits; fixed before the first run
+HOP_WEIGHT = 0.5   # share of the seed score a neighbour inherits; a round default, not tuned
+# Time-intent words, matched as whole words (English only).
+CURRENT_RX = re.compile(r"\b(current|currently|now|latest)\b")
+ORIGINAL_RX = re.compile(r"\b(originally|original|initially)\b|\bfirst set\b")
 
 
 class Memory:
+    """Read side of the vault graph: one open Relate store plus the query embedder.
+
+    model: anything with .encode(list, normalize_embeddings=True) (tests pass a fake);
+    None loads multilingual-e5-base on first use.
+    """
+
     def __init__(self, store_dir, model=None):
         self.db = relate.Database(str(store_dir))
         # Index creation is idempotent: a reopened store keeps it.
@@ -47,6 +58,11 @@ class Memory:
         return self.db.execute(cypher, params).data
 
     def recall(self, question, k=10):
+        """Rank note ids for a question: vector seeds, graph hop, typed hop, time chain.
+
+        Returns {'ranked': [ids best first], 'hops': [edges that explain the top 3],
+        'time': 'current' | 'original' | None}.
+        """
         qv = self._embed(question)
         # Step 1: semantic seeds from Relate's vector index.
         seeds = self._rows(
@@ -86,10 +102,11 @@ class Memory:
     @staticmethod
     def _time_intent(question):
         """'current' or 'original' when the question asks about a point in a change history."""
+        # Whole words only: a substring test made "knows" a 'now' question (panel 2026-12-08).
         q = question.lower()
-        if any(w in q for w in ("current", "currently", "now", "latest")):
+        if CURRENT_RX.search(q):
             return "current"
-        if any(w in q for w in ("originally", "original", "first set", "initially")):
+        if ORIGINAL_RX.search(q):
             return "original"
         return None
 
@@ -119,4 +136,5 @@ class Memory:
         return {t for t in set(self._types().values()) if t and t in words}
 
     def close(self):
+        """Release the store so another process (or relate CLI) can open it for writing."""
         self.db.close()

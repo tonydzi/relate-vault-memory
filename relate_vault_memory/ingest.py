@@ -34,8 +34,10 @@ LINK_RX = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 FM_RX = re.compile(r"^---\n(.*?)\n---\n", re.S)
 SENT_RX = re.compile(r"(?<=[.!?])\s+")
 E5_MODEL = "intfloat/multilingual-e5-base"
-# Words that mark "this note replaces the linked one". Fixed list, chosen before the run.
-SUPERSEDE_RX = re.compile(r"\b(replac(es|ing|ed)|supersed(es|ing|ed)|overrid(es|ing))\b", re.I)
+# Words that mark "this note replaces the linked one". Honest provenance: written by the
+# author AFTER seeing the bench's temporal questions; English only; untested on other vaults.
+SUPERSEDE_RX = re.compile(r"\b(replac(es|ing|ed)|supersed(es|ing|ed)|overrid(es|ing)|overridden)\b", re.I)
+PASSIVE_RX = re.compile(r"\b(replaced|superseded|overridden)\s+by\b", re.I)
 
 
 def parse_note(path):
@@ -61,7 +63,8 @@ def parse_note(path):
     for sent in sents:
         for target in LINK_RX.findall(sent):
             # The sentence is stored with [[x|label]] rendered as label, so it reads as prose.
-            clean = LINK_RX.sub(lambda mm: mm.group(0).split("|")[-1].strip("[]"), sent).strip()
+            # [[t|label]] -> label; [[t#section]] -> t (no '#' noise in the stored sentence).
+            clean = LINK_RX.sub(lambda mm: mm.group(0).strip("[]").split("|")[-1].split("#")[0], sent).strip()
             links.append((target.strip().lower(), clean))
     return fields, body, links
 
@@ -75,7 +78,10 @@ def embed_texts(texts, prefix="passage: "):
 
 
 def ingest(vault_dir, store_dir, embed=True):
-    """Build (or rebuild) the Relate store from the vault. Idempotent: MERGE everywhere."""
+    """Rebuild the Relate store from the vault: empties the store, then loads all notes and links.
+
+    Only top-level *.md files of vault_dir are read (no subfolders yet).
+    """
     t0 = time.time()
     notes = {}
     for p in sorted(Path(vault_dir).glob("*.md")):
@@ -85,6 +91,10 @@ def ingest(vault_dir, store_dir, embed=True):
     vecs = embed_texts([notes[i][0].get("title", i) + ". " + notes[i][1] for i in ids]) if embed else None
 
     db = relate.Database(str(store_dir))
+    # Full rebuild, not an upsert: a note or link deleted from the vault must also
+    # disappear from the graph, so the store is emptied before loading.
+    # Only our own :Note nodes are removed; anything else in a shared store is left alone.
+    db.execute("MATCH (n:Note) DETACH DELETE n")
     rows = []
     for n, i in enumerate(ids):
         f, body, _ = notes[i]
@@ -104,7 +114,13 @@ def ingest(vault_dir, store_dir, embed=True):
     # [[project-x]] ..., replacing [[the earlier decision]]" names the project too,
     # and a decision never replaces a project.
     ntype = {i: notes[i][0].get("type", "") for i in ids}
-    sup = [e for e in edges if SUPERSEDE_RX.search(e["s"]) and ntype[e["a"]] == ntype[e["b"]]]
+    sup = []
+    for e in edges:
+        if not (SUPERSEDE_RX.search(e["s"]) and ntype[e["a"]] == ntype[e["b"]]):
+            continue
+        # Passive voice ("was replaced by [[new]]") is written in the OLD note,
+        # so the edge must point the other way: new -> old.
+        sup.append({"a": e["b"], "b": e["a"], "s": e["s"]} if PASSIVE_RX.search(e["s"]) else e)
     db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a}), (b:Note {id: e.b}) "
                "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup})
     db.flush()
