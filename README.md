@@ -18,7 +18,7 @@ Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com) (Nov 11 - 
 
 ```bash
 git clone https://github.com/tonydzi/relate-vault-memory && cd relate-vault-memory
-python3 -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+python3 -m venv .venv && . .venv/bin/activate && pip install -U pip   # Windows: .venv\Scripts\activate
 pip install -e .                                     # only dependency: relate-db 1.6.0
 python -m relate_vault_memory ingest examples/ops-vault ops-store --no-embed
 python -m relate_vault_memory stale ops-store
