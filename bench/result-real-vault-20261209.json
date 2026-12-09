@@ -47,8 +47,8 @@
    },
    "F": {
     "n": 300,
-    "A": 116,
-    "B": 120,
+    "A": 115,
+    "B": 119,
     "answered_A": 300,
     "answered_B": 300,
     "both_answered": 300,
@@ -573,58 +573,58 @@
   "glm": {
    "R1": {
     "n": 350,
-    "A": 0,
-    "B": 270,
-    "answered_A": 0,
-    "answered_B": 270,
-    "both_answered": 0,
-    "graph_helped": 0,
+    "A": 237,
+    "B": 310,
+    "answered_A": 310,
+    "answered_B": 310,
+    "both_answered": 310,
+    "graph_helped": 73,
     "graph_hurt": 0,
-    "mcnemar_p": null
+    "mcnemar_p": 0.0
    },
    "R2": {
     "n": 250,
-    "A": 0,
+    "A": 5,
     "B": 249,
-    "answered_A": 0,
+    "answered_A": 250,
     "answered_B": 250,
-    "both_answered": 0,
-    "graph_helped": 0,
+    "both_answered": 250,
+    "graph_helped": 244,
     "graph_hurt": 0,
-    "mcnemar_p": null
+    "mcnemar_p": 0.0
    },
    "R3": {
     "n": 150,
-    "A": 5,
-    "B": 120,
-    "answered_A": 40,
-    "answered_B": 120,
-    "both_answered": 40,
-    "graph_helped": 35,
+    "A": 44,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 106,
     "graph_hurt": 0,
     "mcnemar_p": 0.0
    },
    "T": {
     "n": 48,
-    "A": 0,
-    "B": 0,
-    "answered_A": 0,
-    "answered_B": 0,
-    "both_answered": 0,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
     "graph_helped": 0,
     "graph_hurt": 0,
     "mcnemar_p": null
    },
    "F": {
     "n": 300,
-    "A": 32,
-    "B": 9,
-    "answered_A": 80,
-    "answered_B": 18,
-    "both_answered": 0,
-    "graph_helped": 0,
-    "graph_hurt": 0,
-    "mcnemar_p": null
+    "A": 134,
+    "B": 132,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 6,
+    "graph_hurt": 8,
+    "mcnemar_p": 0.790527
    }
   },
   "gemini-agy": {
@@ -652,52 +652,52 @@
    },
    "R3": {
     "n": 150,
-    "A": 37,
+    "A": 59,
     "B": 150,
-    "answered_A": 70,
+    "answered_A": 110,
     "answered_B": 150,
-    "both_answered": 70,
-    "graph_helped": 33,
+    "both_answered": 110,
+    "graph_helped": 51,
     "graph_hurt": 0,
     "mcnemar_p": 0.0
    },
    "T": {
     "n": 48,
-    "A": 10,
-    "B": 10,
-    "answered_A": 10,
-    "answered_B": 10,
-    "both_answered": 10,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
     "graph_helped": 0,
     "graph_hurt": 0,
     "mcnemar_p": null
    },
    "F": {
     "n": 300,
-    "A": 0,
-    "B": 0,
-    "answered_A": 0,
-    "answered_B": 0,
-    "both_answered": 0,
-    "graph_helped": 0,
+    "A": 131,
+    "B": 133,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 2,
     "graph_hurt": 0,
-    "mcnemar_p": null
+    "mcnemar_p": 0.5
    }
   }
  },
  "mcnemar_pooled_descriptive_only": {
   "R1": {
-   "graph_helped": 1744,
+   "graph_helped": 1817,
    "graph_hurt": 1,
    "mcnemar_p": 0.0
   },
   "R2": {
-   "graph_helped": 2472,
+   "graph_helped": 2716,
    "graph_hurt": 2,
    "mcnemar_p": 0.0
   },
   "R3": {
-   "graph_helped": 1143,
+   "graph_helped": 1232,
    "graph_hurt": 0,
    "mcnemar_p": 0.0
   },
@@ -707,9 +707,9 @@
    "mcnemar_p": 0.0
   },
   "F": {
-   "graph_helped": 43,
-   "graph_hurt": 23,
-   "mcnemar_p": 0.018657
+   "graph_helped": 51,
+   "graph_hurt": 31,
+   "mcnemar_p": 0.035241
   }
  },
  "n_questions": 1098,

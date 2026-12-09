@@ -4,9 +4,11 @@ Machine: MacStudioM4 · Agent: Codex
 """
 
 from contextlib import closing, contextmanager, redirect_stdout
+import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from unittest.mock import patch
@@ -160,13 +162,75 @@ def test_correct_bridge():
 
 
 def test_correct_number():
-    # F compares the full digit sequence and allows spaces, separators, and optional units.
+    # F rejects partial integers and accepts grouping separators and optional units.
     question = {"fam": "F", "truth": ["120ms"]}
     for answer in ("120", "120 ms"):
         assert correct(question, answer), answer
     for answer in ("12", "1200"):
         assert not correct(question, answer), answer
     assert correct({"fam": "F", "truth": ["1 200"]}, "1,200")
+
+
+def test_correct_number_preserves_decimal_and_version_boundaries():
+    # Thousands commas and trailing zeros are formatting; decimal and version dots matter.
+    cases = (
+        ("12.5 ms", "125 ms", False),
+        ("25,000", "25 000", True),
+        ("25,000", "25000", True),
+        ("1,234.5", "1234.5", True),
+        ("1,234.5", "12345", False),
+        ("25,000.0", "25,000", True),
+        ("25,000.0", "25000", True),
+        ("37,5 млн", "37.5", True),
+        ("0,40", "0.4", True),
+        # A zero before a comma keeps a three-digit fraction decimal.
+        ("0.125", "0,125", True),
+        # Treating the comma as grouping would turn this fraction into 125.
+        ("125", "0,125", False),
+        # Stripping the comma and leading zeros would turn this fraction into 5.
+        ("5", "0,005", False),
+        # Strip the sentence period before recognizing the thousands group.
+        ("25000", "25,000.", True),
+        # A sentence period must not turn a thousands comma into a decimal mark.
+        ("25", "25,000.", False),
+        # Strip the final period while keeping the decimal point.
+        ("1234.5", "1,234.5.", True),
+        # A decimal point can start a number without a leading zero.
+        ("0.5", ".5", True),
+        ("0.3.28", "0.3.28", True),
+        ("0.3.28", "0328", False),
+        ("120", "12", False),
+    )
+    for truth, answer, expected in cases:
+        assert (bench.num_key(truth) == bench.num_key(answer)) is expected, (truth, answer)
+        assert correct({"fam": "F", "truth": [truth]}, answer) is expected, (truth, answer)
+
+
+def test_correct_number_matches_answer_tokens():
+    cases = (
+        # A later sample number must not get glued to the first number.
+        ("25000", "25,000. Sample 7", True),
+        # Joining the digits across a slash would turn a fraction into 12.
+        ("12", "1/2", False),
+        # The period in an abbreviation must not become a decimal point.
+        ("0.25", "approx. 25", False),
+        # An approximation prefix must not hide a matching integer.
+        ("25", "approx. 25", True),
+        # Dropping the minus sign would falsely match the positive value.
+        ("12.5", "-12.5", False),
+        # An answer without a number must not count as zero.
+        ("0", "unknown", False),
+    )
+    for truth, answer, expected in cases:
+        assert correct({"fam": "F", "truth": [truth]}, answer) is expected, (truth, answer)
+
+
+def test_correct_bridge_requires_whole_basename():
+    # Suffix matching can accept a longer note ID or a list of guesses.
+    question = {"fam": "R2", "truth": ["setup-guide"]}
+    assert correct(question, "02-Decisions/setup-guide.md")
+    assert not correct(question, "old-setup-guide")
+    assert not correct(question, "alpha, setup-guide")
 
 
 def test_parse_last_answer_object():
@@ -179,6 +243,41 @@ def test_parse_last_answer_object():
     )
     assert parse(output) == {"R1-1": "B", "F-2": "120 ms"}
     assert parse('Metadata: {"status":"done"}') == {}
+
+
+def test_covered_requires_every_batch_id():
+    # A parsed answer object can still omit questions from the batch.
+    want = {"R1-0", "R1-1"}
+    assert not bench.covered(parse('{"R1-0":"A","R1-2":"B"}'), want)
+    assert bench.covered(parse('{"R1-0":"A","R1-1":"?"}'), want)
+
+
+def test_run_reasks_partial_cached_batch():
+    # Reusing partial JSON would silently lose the answers to omitted questions.
+    questions = [
+        {"id": f"R1-{i}", "q": f"Pick an option for question {i}.", "A": [], "B_graph": {}}
+        for i in range(2)
+    ]
+    partial = '{"R1-0":"A"}'
+    refreshed = '{"R1-0":"A","R1-1":"B"}'
+    complete = '{"R1-0":"C","R1-1":"D"}'
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        patch.object(bench, "OUT", tmp),
+        patch.object(bench, "BATCH", 2),
+        patch.object(bench, "call", return_value=refreshed) as call,
+        redirect_stdout(io.StringIO()),
+    ):
+        (Path(tmp) / "questions.json").write_text(json.dumps(questions), encoding="utf-8")
+        raw = Path(bench.guard_raw(questions))
+        cache_a = raw / "fixture-A-0.txt"
+        cache_b = raw / "fixture-B-0.txt"
+        cache_a.write_text(partial, encoding="utf-8")
+        cache_b.write_text(complete, encoding="utf-8")
+        bench.run("fixture")
+        call.assert_called_once_with("fixture", bench.prompt(questions, "A"))
+        assert cache_a.read_text(encoding="utf-8") == refreshed
+        assert cache_b.read_text(encoding="utf-8") == complete
 
 
 def test_mcnemar_known_values():
@@ -204,6 +303,44 @@ def test_guard_raw_keeps_cache_after_truth_edit():
         assert Path(bench.guard_raw(questions)) == raw
         assert marker.read_text(encoding="utf-8") == fingerprint
         assert answer.read_text(encoding="utf-8") == '{"R1-0":"A"}'
+
+
+def test_guard_raw_rejects_context_changes():
+    # Keeping IDs and question text fixed can hide stale search or graph context.
+    question = {"id": "R1-0", "q": "Which note links to «Guide»?", "A": [], "B_graph": {}}
+    with tempfile.TemporaryDirectory() as tmp, patch.object(bench, "OUT", tmp):
+        marker = Path(bench.guard_raw([question])) / "QIDS"
+        fingerprint = marker.read_text(encoding="utf-8")
+        for change in ({"A": [["note", "Note", "Snippet."]]}, {"B_graph": {"incoming": ["note"]}}):
+            try:
+                bench.guard_raw([question | change])
+            except SystemExit as exc:
+                assert "different question set" in str(exc), exc
+            else:
+                raise AssertionError(f"guard_raw accepted changed context: {change}")
+            assert marker.read_text(encoding="utf-8") == fingerprint
+
+
+def test_guard_raw_rejects_legacy_marker():
+    # A legacy hash can match IDs and text even when cached answers used different context.
+    question = {
+        "id": "R1-0", "q": "Which note links to «Guide»?",
+        "A": [["note", "Note", "Snippet."]], "B_graph": {"incoming": ["note"]},
+    }
+    ids_and_text = [question["id"], question["q"]]
+    legacy = hashlib.sha256(json.dumps([ids_and_text], ensure_ascii=False).encode("utf-8")).hexdigest()
+    with tempfile.TemporaryDirectory() as tmp, patch.object(bench, "OUT", tmp):
+        raw = Path(tmp) / "raw"
+        raw.mkdir()
+        marker = raw / "QIDS"
+        marker.write_text(legacy, encoding="utf-8")
+        try:
+            bench.guard_raw([question])
+        except SystemExit as exc:
+            assert "different question set" in str(exc), exc
+        else:
+            raise AssertionError("guard_raw accepted a legacy marker")
+        assert marker.read_text(encoding="utf-8") == legacy
 
 
 def test_run_and_score_reject_changed_questions():
@@ -304,6 +441,24 @@ def test_score_reports_paired_mcnemar_by_family():
     assert pooled["R1"] == r1_pairs and pooled["T"] == t_pairs, pooled
 
 
+def test_make_report_handles_empty_family():
+    # A benchmark with no replacement questions used to divide by zero in the T column.
+    row = {}
+    for family in bench.FAMS:
+        n = 0 if family == "T" else 1
+        row[family] = dict(n=n, A=0, B=n, answered_A=n, answered_B=n, both_answered=n)
+    result = {"models": {"fixture": row}, "n_questions": sum(cell["n"] for cell in row.values())}
+    script = Path(__file__).resolve().parents[1] / "bench" / "make_report.py"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "result.json"
+        path.write_text(json.dumps(result), encoding="utf-8")
+        report = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
+    assert report.returncode == 0, report.stderr
+    header, _, model = report.stdout.splitlines()
+    t_column = header.split("|").index(" T A→B ")
+    assert model.split("|")[t_column].strip() == "n/a", report.stdout
+
+
 def test_cloze_number_selection():
     # Cloze keeps a valid number and skips dates, years, URLs, and two-number sentences.
     eligible = "Under sustained load the service kept its median response time below 120 ms for the full run."
@@ -345,12 +500,20 @@ def main():
         test_correct_accepts_every_truth_letter,
         test_correct_bridge,
         test_correct_number,
+        test_correct_number_preserves_decimal_and_version_boundaries,
+        test_correct_number_matches_answer_tokens,
+        test_correct_bridge_requires_whole_basename,
         test_parse_last_answer_object,
+        test_covered_requires_every_batch_id,
+        test_run_reasks_partial_cached_batch,
         test_mcnemar_known_values,
         test_guard_raw_keeps_cache_after_truth_edit,
+        test_guard_raw_rejects_context_changes,
+        test_guard_raw_rejects_legacy_marker,
         test_run_and_score_reject_changed_questions,
         test_build_excludes_direct_supersedes_neighbors,
         test_score_reports_paired_mcnemar_by_family,
+        test_make_report_handles_empty_family,
         test_cloze_number_selection,
         test_bfs_does_not_expand_index_notes,
     )

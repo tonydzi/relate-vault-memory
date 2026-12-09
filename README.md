@@ -87,9 +87,9 @@ We then ran the product on **3,711 of our own real notes** (7,154 links, 24 decl
 | "name a note linked with both A and B" (250) | 3-20% | 96-100% |
 | "which note lies on the 3-hop path between A and B?" (150) | 1-57% | 99-100% |
 | "which note links to X?" (350) | 5-90% | 99-100% |
-| fill a blanked number from a note (300) | 39-49% | 40-50% (no real change) |
+| fill a blanked number from a note (300) | 38-49% | 40-50% (no real change) |
 
-Ranges are over the 10 configurations that answered everything; GLM and Gemini hit rate limits and are partial. Even Claude Haiku at low effort goes from 3% to 100% on the relationship questions. Facts do not improve, which matches the 920-question result above.
+Ranges are over the 10 configurations that answered everything; GLM and Gemini answered 1,058 and 1,018 of 1,098 and agree with them. Even Claude Haiku at low effort goes from 3% to 100% on the relationship questions. Facts do not improve, which matches the 920-question result above.
 
 ## How it uses Relate
 
@@ -150,7 +150,7 @@ python tests/_test_graph_tools.py    # history / as_of / why / stale / MCP / CLI
 python tests/_test_real_bench.py     # supersedes, links, vault_links, benchmark scoring rules
 ```
 
-Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 23 tests; 18 of 19 deliberate code mutations make them fail (the survivor only changes the embedding path, which needs a 1 GB model download that unit tests skip on purpose). For the real-vault benchmark code (`supersedes`, `links`, scoring rules): 18 tests; 11 of 12 mutations make them fail (the survivor changes the fallback distractor pool, used only when a note has fewer than 3 neighbours). Bugs found in three rounds by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
+Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 23 tests; 18 of 19 deliberate code mutations make them fail (the survivor only changes the embedding path, which needs a 1 GB model download that unit tests skip on purpose). For the real-vault benchmark code (`supersedes`, `links`, scoring rules, answer cache): 26 tests; 26 of 27 mutations make them fail (the survivor changes the fallback distractor pool, used only when a note has fewer than 3 neighbours). Bugs found by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM; the benchmark code had three more rounds on 2026-12-09) were fixed with a test for each.
 
 ## Prior work and AI tools (disclosure)
 

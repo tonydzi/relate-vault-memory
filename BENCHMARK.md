@@ -28,7 +28,7 @@ Accuracy in mode A → mode B. `*` = paired McNemar test for that model and fami
 
 | model (effort) | R1 A→B | R2 A→B | R3 A→B | T A→B | F A→B | answered |
 |---|---|---|---|---|---|---|
-| claude-haiku-low | 19% → 100% * | 3% → 100% * | 3% → 100% * | 96% → 100% | 39% → 40% | all |
+| claude-haiku-low | 19% → 100% * | 3% → 100% * | 3% → 100% * | 96% → 100% | 38% → 40% | all |
 | claude-sonnet-med | 87% → 100% * | 12% → 96% * | 39% → 99% * | 100% → 100% | 46% → 47% | all |
 | claude-opus-high | 90% → 100% * | 15% → 100% * | 56% → 100% * | 100% → 100% | 47% → 46% | all |
 | gpt6.2-sol-low | 86% → 100% * | 16% → 100% * | 57% → 100% * | 100% → 100% | 48% → 49% | all |
@@ -38,16 +38,16 @@ Accuracy in mode A → mode B. `*` = paired McNemar test for that model and fami
 | grok4.7-medium | 5% → 100% * | 4% → 100% * | 1% → 100% * | 42% → 100% * | 44% → 43% | all |
 | grok4.7-high | 5% → 100% * | 3% → 100% * | 1% → 100% * | 42% → 100% * | 42% → 44% | all |
 | composer2.5 | 57% → 99% * | 4% → 100% * | 32% → 100% * | 100% → 100% | 44% → 45% | all |
-| glm | 0% → 77% | 0% → 100% | 3% → 80% * | 0% → 0% | 11% → 3% | partial: 40 of 1098 |
-| gemini-agy | 62% → 89% * | 7% → 100% * | 25% → 100% * | 21% → 21% | 0% → 0% | partial: 640 of 1098 |
+| glm | 68% → 89% * | 2% → 100% * | 29% → 100% * | 100% → 100% | 45% → 44% | partial: 1058 of 1098 |
+| gemini-agy | 62% → 89% * | 7% → 100% * | 39% → 100% * | 100% → 100% | 44% → 44% | partial: 1018 of 1098 |
 
-**10 configurations answered all 1,098 questions in both modes.** GLM (rate limit, HTTP 429) and Gemini (daily quota) are partial and are shown only for completeness; read nothing into their rows.
+**10 configurations answered all 1,098 questions in both modes.** GLM and Gemini were rerun after their rate limit (HTTP 429) and daily quota reset and are nearly complete: GLM 1,058 and Gemini 1,018 of 1,098. One batch of 40 questions never reached either of them because our own model gateway refuses any prompt that contains a string shaped like an API key prefix (here a note name starting with `xai-`), and two Gemini calls timed out after 13 minutes. Unanswered questions count as wrong in the table. Their rows agree with the 10 complete ones: relationship questions jump to 89-100%, facts stay flat.
 
 ## What it says
 
 1. **Relationship questions: search alone cannot answer them, the graph tools can.** Across the 10 complete configurations, "name a note linked with both A and B" goes from 3-20% to 96-100%; the 3-hop path question from 1-57% to 99-100%.
 2. **It works for small and cheap models, not only frontier ones.** Claude Haiku at low effort: 19% → 100% (R1), 3% → 100% (R2, R3). The tool output is small and exact, so the model does not need to be strong to use it.
-3. **Facts: no harm, no real gain.** Fill-the-blank accuracy changes by at most 3 points per model (39-49% → 40-50%); only GPT-6.2 Sol high reaches p < 0.01 (+3 points). This repeats our 2026-12-08 measurement (920 questions: graph hops do not improve fact lookup). The ceiling is retrieval: the right number is in the search hits for only 165 of 300 questions (171 of 300 with the graph context).
+3. **Facts: no harm, no real gain.** Fill-the-blank accuracy changes by at most 3 points per model (38-49% → 40-50%); only GPT-6.2 Sol high reaches p < 0.01 (+3 points). This repeats our 2026-12-08 measurement (920 questions: graph hops do not improve fact lookup). The ceiling is retrieval: the right number is in the search hits for only 165 of 300 questions (171 of 300 with the graph context).
 4. **Replacement questions (T): the graph lifts the models that refuse to guess.** Grok 42% → 98-100%; Claude, GPT and Composer were already at 96-100% from search alone, because a replacing note usually names the one it replaces.
 
 ## Caveats (read before quoting a number)
@@ -56,6 +56,7 @@ Accuracy in mode A → mode B. `*` = paired McNemar test for that model and fami
 - **R1 distractors are random notes with the same id prefix**, so strong models guess the citer by topic from search alone (86-90%), while Grok and Haiku mostly answer "don't know" (Grok 5%, below the 25% of a random guess, because it abstains). R2 and R3 have no such shortcut.
 - **T has only 48 questions:** the real vault declares just 24 replacements in these folders. Two T questions had two correct options (a note with two successors); found by the review panel, both options now count, and the builder excludes the whole chain from distractors.
 - The pooled McNemar numbers in the JSON treat model × question pairs as independent, which they are not (same questions for every model); only the per-model tests support claims.
+- **The scoring code went through four more review rounds (Codex, Gemini, GLM) after the first publication.** They found real edges, each now fixed with a test: R2 accepted any answer that merely ended with the right name ("old-setup-guide" for "setup-guide"); F compared digits only ("125" passed for "12.5"), read "0,125" as 125, missed "25,000." at a sentence end and glued "1/2" into 12; the answer cache did not notice a changed context. All numbers were rescored from the same raw answers. Against the first published table only one cell moved: Claude Haiku on F, by 1 question of 300 in each mode. These bugs were real but did not inflate the result.
 - One vault, one owner, Russian and English notes. A different vault with a different link density will give different numbers.
 
 ## What the real data changed in the product

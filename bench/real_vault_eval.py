@@ -160,6 +160,10 @@ def mc(opts):
 
 
 NUM_RX = re.compile(r"(?<![\w.,:/-])(\d[\d\s.,]*\d|\d)(\s?(?:%|\$|€|ms|мс|сек|s|ч|h|k|K|M|GB|ГБ|MB|МБ|млн|тыс|x|×))?(?![\w.,:/-])")
+# Numbers inside a model ANSWER (panel round 5): same shape as NUM_RX, but a sentence-final "." or ","
+# may follow ("25,000. Sample 7" yields 25,000 and 7) and a bare ".5" is a number. NUM_RX itself stays unchanged: it picks the cloze
+# numbers when questions are built, and changing it would change the question set.
+ANS_NUM_RX = re.compile(r"(?<![\w.,:/-])(\.?\d[\d\s.,]*\d|\.?\d)(\s?(?:%|\$|€|ms|мс|сек|s|ч|h|k|K|M|GB|ГБ|MB|МБ|млн|тыс|x|×))?(?![\w:/-]|[.,]\d)")
 
 
 def cloze(text):
@@ -355,14 +359,23 @@ def parse(out):
     return {}
 
 
+def covered(d, want):
+    """True when parsed answers d hold a key for every question id in want."""
+    return bool(d) and want <= set(d)
+
+
 def guard_raw(qs):
     """Cached answers belong to ONE question set: raw/QIDS stores the question ids+text hash.
     A rebuilt set with recycled ids would otherwise be scored with old answers (Codex panel 09.12).
-    Truth corrections do not change the hash (only ids and question text are hashed)."""
+    The hash covers everything the model sees: id, question text and both mode contexts (A search
+    hits, B graph output), because a changed context with the same text also makes old answers stale
+    (Codex panel round 2, 09.12). Truth corrections do not change the hash. A QIDS from the first
+    version (ids+text only) is refused too: it cannot prove the contexts were the same (panel round 3)."""
     import hashlib
     raw = os.path.join(OUT, "raw")
     os.makedirs(raw, exist_ok=True)
-    h = hashlib.sha256(json.dumps([[q["id"], q["q"]] for q in qs], ensure_ascii=False).encode()).hexdigest()
+    sha = lambda o: hashlib.sha256(json.dumps(o, ensure_ascii=False).encode()).hexdigest()
+    h = "v2:" + sha([[q["id"], q["q"], q.get("A"), q.get("B_graph")] for q in qs])
     f = os.path.join(raw, "QIDS")
     if os.path.exists(f) and open(f).read().strip() != h:
         sys.exit("raw/ holds answers to a different question set; use a new RVM_OUT")
@@ -377,7 +390,10 @@ def run(key):
     for i in range(0, len(qs), BATCH):
         for mode in ("A", "B"):
             f = os.path.join(raw, f"{key}-{mode}-{i // BATCH}.txt")
-            if os.path.exists(f) and parse(open(f, encoding="utf-8").read()):
+            want = {q["id"] for q in qs[i:i + BATCH]}
+            # a cached batch counts only when its JSON covers every id of the batch: a model that
+            # printed one object per question would otherwise lose 39 of 40 answers silently (Gemini panel)
+            if os.path.exists(f) and covered(parse(open(f, encoding="utf-8").read()), want):
                 continue
             for attempt in (1, 2):
                 t = time.time()
@@ -386,7 +402,7 @@ def run(key):
                 except subprocess.TimeoutExpired:
                     out = "[timeout]"
                 open(f, "w", encoding="utf-8").write(out)
-                ok = bool(parse(out))
+                ok = covered(parse(out), want)
                 print(key, mode, i // BATCH, attempt, f"{time.time() - t:.0f}s", "parsed" if ok else "NO-JSON", flush=True)
                 if ok:
                     break
@@ -408,11 +424,34 @@ def correct(q, ans):
         # has two successors (2 of 48 on 09.12, found by the Codex panel); any of them counts.
         return str(ans).strip().upper()[:1] in q["truth"]
     if q["fam"] == "R2":
-        a = norm(ans)
-        return any(a == norm(t) or a.endswith(norm(t)) for t in q["truth"])
-    digits = lambda s: re.sub(r"\D", "", s)
-    nums = [digits(m.group(1)) for m in NUM_RX.finditer(str(ans))] or [digits(str(ans))]
-    return digits(q["truth"][0]) in nums
+        # a folder prefix is allowed ("02-Decisions/x" = "x"), a longer name is not: plain endswith
+        # took "old-setup-guide" for "setup-guide" and "alpha, setup-guide" as a hit (Gemini panel)
+        a = norm(re.split(r"[/\\]", str(ans).strip())[-1])
+        return any(a == norm(t) for t in q["truth"])
+    # only real number tokens count; no fallback that glues all digits of the answer together
+    # ("1/2" -> 12, "approx. 25" -> 0.25 were false hits, panel round 5)
+    nums = [num_key(m.group(1)) for m in ANS_NUM_RX.finditer(str(ans))]
+    return num_key(q["truth"][0]) in nums
+
+
+def num_key(s):
+    """Canonical form of one number. Spaces and comma thousand groups go ("25,000" = "25 000" = "25000");
+    a decimal comma becomes a point ("37,5" = "37.5"); one decimal point compares by value ("0,40" = "0.4");
+    versions keep their dots ("0.3.28"). Digits alone are NOT enough: "125" must not match "12.5" (Gemini panel)."""
+    s = re.sub(r"\s", "", str(s))
+    # sentence punctuation goes first: "25,000." ends a sentence, it is not 25.000 (panel round 4)
+    s = re.sub(r"[^\d.,]", "", s).rstrip(".,")
+    # thousand groups need a non-zero lead digit: "0,125" is a decimal comma, not 125 (panel round 4)
+    if re.fullmatch(r"[1-9]\d{0,2}(,\d{3})+(\.\d+)?", s):  # "1,234.5" = 1234.5 (panel round 3)
+        s = s.replace(",", "")
+    s = s.replace(",", ".")
+    if s.count(".") == 1:
+        whole, frac = s.split(".")
+        frac = frac.rstrip("0")
+        s = (whole.lstrip("0") or "0") + ("." + frac if frac else "")
+    elif "." not in s:
+        s = s.lstrip("0") or ("0" if s else "")
+    return s
 
 
 def mcnemar(b, c):

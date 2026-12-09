@@ -19,6 +19,11 @@ for key, r in d["models"].items():
         x = r[f]
         p = x.get("mcnemar_p")
         star = "" if p is None or p >= 0.01 else " *"
+        if not x["n"]:  # a family with no questions (e.g. a store without SUPERSEDES): no division (Codex panel)
+            cells.append("n/a")
+            continue
+        # share of ALL questions of the family: an unanswered question counts as wrong, so a partial
+        # model is visibly low; mcnemar_p in result.json uses only questions answered in both modes
         cells.append(f"{100 * x['A'] / x['n']:.0f}% → {100 * x['B'] / x['n']:.0f}%{star}")
     got = sum(r[f]["both_answered"] for f in FAMS)
     ans = "all" if full else "partial: %d of %d" % (got, d["n_questions"])
