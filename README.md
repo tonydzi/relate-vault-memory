@@ -150,7 +150,7 @@ python tests/_test_graph_tools.py    # history / as_of / why / stale / MCP / CLI
 python tests/_test_real_bench.py     # supersedes, links, vault_links, benchmark scoring rules
 ```
 
-Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 23 tests; 18 of 19 deliberate code mutations make them fail (the survivor only changes the embedding path, which needs a 1 GB model download that unit tests skip on purpose). Bugs found in three rounds by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
+Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 23 tests; 18 of 19 deliberate code mutations make them fail (the survivor only changes the embedding path, which needs a 1 GB model download that unit tests skip on purpose). For the real-vault benchmark code (`supersedes`, `links`, scoring rules): 18 tests; 11 of 12 mutations make them fail (the survivor changes the fallback distractor pool, used only when a note has fewer than 3 neighbours). Bugs found in three rounds by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
 
 ## Prior work and AI tools (disclosure)
 
