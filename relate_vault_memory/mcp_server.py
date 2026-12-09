@@ -3,7 +3,8 @@
 
 What it does
     Speaks the Model Context Protocol over stdio (newline-delimited JSON-RPC 2.0) and
-    exposes five tools on one Relate store:
+    exposes six tools on one Relate store:
+      vault_links     who cites a note and what it cites, with the sentences;
       vault_recall    vector SEARCH + graph hop (needs a store built with embeddings);
       vault_history   replacement chain of a note, oldest first;
       vault_as_of     which version of a decision was in force on a date;
@@ -33,7 +34,7 @@ PROTOCOL = "2025-06-18"
 # Versions this tools-only server can speak; initialize echoes the client's choice
 # when it is one of these, otherwise offers ours (MCP version negotiation, panel GLM).
 SUPPORTED = ("2024-11-05", "2025-03-26", "2025-06-18")
-NAME, VERSION = "relate-vault-memory", "0.2.0"
+NAME, VERSION = "relate-vault-memory", "0.3.0"
 
 _ID = {"type": "string", "description": "note id = file name without .md, e.g. decision-2026-06-18-rate-limit"}
 TOOLS = [
@@ -47,6 +48,9 @@ TOOLS = [
     {"name": "vault_as_of",
      "description": "Which version of a note's replacement chain was in force on a date (YYYY-MM-DD).",
      "inputSchema": {"type": "object", "properties": {"id": _ID, "date": {"type": "string"}}, "required": ["id", "date"]}},
+    {"name": "vault_links",
+     "description": "Direct links of a note: which notes cite it (incoming) and which it cites (outgoing), with the sentence of each link.",
+     "inputSchema": {"type": "object", "properties": {"id": _ID}, "required": ["id"]}},
     {"name": "vault_why",
      "description": "Why are two notes related? Shortest chain of links between them with the sentence behind each hop.",
      "inputSchema": {"type": "object", "properties": {"a": _ID, "b": _ID}, "required": ["a", "b"]}},
@@ -72,6 +76,8 @@ class Server:
             return t.history(args["id"])
         if name == "vault_as_of":
             return t.as_of(args["id"], args["date"])
+        if name == "vault_links":
+            return t.links(args["id"])
         if name == "vault_why":
             return t.why(args["a"], args["b"])
         if name == "vault_stale":

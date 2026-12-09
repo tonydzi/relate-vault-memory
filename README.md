@@ -7,8 +7,8 @@ Team knowledge lives in markdown (Obsidian, wikis, runbooks). Decisions get repl
 relate-vault-memory loads a markdown vault into [Relate](https://relatedb.ai) (Neo4j's embedded graph database) so the relationships do the work:
 
 - every `[[wikilink]]` becomes a `LINKS` edge that **keeps the sentence it came from** (provenance: *why* two notes are related);
-- every `superseded_by:` in frontmatter becomes a `SUPERSEDES` edge (a change history the author declared, not one a model guessed);
-- five tools, available from the shell and as an **MCP server** for Claude Code, Codex, Cursor or any MCP client.
+- every `superseded_by:` or `supersedes:` in frontmatter becomes a `SUPERSEDES` edge (a change history the author declared, not one a model guessed);
+- six tools, available from the shell and as an **MCP server** for Claude Code, Codex, Cursor or any MCP client.
 
 No LLM is called inside the tool. No API key is needed. Everything runs locally in one Python process.
 
@@ -63,6 +63,7 @@ Claude Code: `claude mcp add vault -- "$PWD/.venv/bin/python" -m relate_vault_me
 | `vault_stale` | which runbooks, FAQs or later notes still cite a replaced decision? |
 | `vault_history` | how did this decision change, oldest first? |
 | `vault_as_of` | what was in force on a given date? |
+| `vault_links` | which notes cite this one, and which does it cite? (with the sentences) |
 | `vault_why` | why are these two notes related? (path + sentences) |
 | `vault_recall` | which notes answer this question? (vector SEARCH + graph hop; store built with embeddings) |
 
@@ -75,7 +76,20 @@ We measured this before building, on our own private vault, to avoid selling the
 - **Plain fact lookup: the graph does not help.** 920 real "find the note with this fact" questions, hybrid search (full text + e5 embeddings + reranker) top-12: 61.7%. Replacing 3 of the 12 results with link neighbours: 60.7%. Even a perfect choice of neighbours: 64.6% at most. (Our measurement, 2026-12-08; it used our existing search, not Relate.)
 - **Relationships and change over time: only the graph can answer.** "Which notes are stale?", "what was in force on 1 July?", "why is the postmortem connected to the incident?" are not similarity questions. They are path and edge questions, which is what Relate's Cypher is for. That is what this project is built around.
 
-So recall is there, but the five tools are the point.
+So recall is there, but the graph tools are the point.
+
+## Tested on our real vault: 1,098 questions, 12 model configurations
+
+We then ran the product on **3,711 of our own real notes** (7,154 links, 24 declared replacements) and asked **1,098 questions** to **12 model configurations from 6 vendors** (Claude Haiku / Sonnet / Opus, GPT-6.2 Sol low / medium / high, Grok 4.7 low / medium / high, Cursor Composer, GLM, Gemini), each question twice: with our existing search only, and with search plus this project's graph tools. Scored by code, no LLM judge. Full method, table and caveats: **[BENCHMARK.md](BENCHMARK.md)**.
+
+| question | search only | search + relate-vault-memory |
+|---|---:|---:|
+| "name a note linked with both A and B" (250) | 3-20% | 96-100% |
+| "which note lies on the 3-hop path between A and B?" (150) | 1-57% | 99-100% |
+| "which note links to X?" (350) | 5-90% | 99-100% |
+| fill a blanked number from a note (300) | 39-49% | 40-50% (no real change) |
+
+Ranges are over the 10 configurations that answered everything; GLM and Gemini hit rate limits and are partial. Even Claude Haiku at low effort goes from 3% to 100% on the relationship questions. Facts do not improve, which matches the 920-question result above.
 
 ## How it uses Relate
 
@@ -133,6 +147,7 @@ python -m relate_vault_memory recall store "What is the current deadline for Pro
 ```bash
 python tests/_test_relate_vault.py   # ingest + recall, fake embeddings, no download
 python tests/_test_graph_tools.py    # history / as_of / why / stale / MCP / CLI
+python tests/_test_real_bench.py     # supersedes, links, vault_links, benchmark scoring rules
 ```
 
 Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 23 tests; 18 of 19 deliberate code mutations make them fail (the survivor only changes the embedding path, which needs a 1 GB model download that unit tests skip on purpose). Bugs found in three rounds by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
@@ -146,7 +161,7 @@ Tests were written by a different AI model (OpenAI Codex) than the code (Claude)
 
 ## Limits
 
-Top-level `*.md` files only; links resolve by file name (no `aliases`); replacement chains exist only where notes declare `superseded_by`; `as_of` compares ISO dates as strings; one store mirrors one vault.
+Top-level `*.md` files only; links resolve by file name (no `aliases`); replacement chains exist only where notes declare `superseded_by` or `supersedes` with exactly one link (list values are skipped); `as_of` compares ISO dates as strings; one store mirrors one vault.
 
 ## License
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "relate-vault-memory"
-version = "0.2.0"
+version = "0.3.0"
 description = "Markdown vault memory on Relate (Neo4j's embedded graph DB): provenance, change history, stale-note detection, MCP tools"
 readme = "README.md"
 license = {text = "MIT"}

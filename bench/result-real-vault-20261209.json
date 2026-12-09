@@ -1,0 +1,724 @@
+{
+ "models": {
+  "claude-haiku-low": {
+   "R1": {
+    "n": 350,
+    "A": 65,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 285,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 8,
+    "B": 249,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 241,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 4,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 146,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 46,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 2,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.5
+   },
+   "F": {
+    "n": 300,
+    "A": 116,
+    "B": 120,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 8,
+    "graph_hurt": 4,
+    "mcnemar_p": 0.387695
+   }
+  },
+  "claude-sonnet-med": {
+   "R1": {
+    "n": 350,
+    "A": 304,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 46,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 29,
+    "B": 240,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 212,
+    "graph_hurt": 1,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 58,
+    "B": 149,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 91,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 138,
+    "B": 141,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 8,
+    "graph_hurt": 5,
+    "mcnemar_p": 0.581055
+   }
+  },
+  "claude-opus-high": {
+   "R1": {
+    "n": 350,
+    "A": 316,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 34,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 38,
+    "B": 249,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 211,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 84,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 66,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 140,
+    "B": 139,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 1,
+    "graph_hurt": 2,
+    "mcnemar_p": 1.0
+   }
+  },
+  "gpt6.2-sol-low": {
+   "R1": {
+    "n": 350,
+    "A": 301,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 49,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 41,
+    "B": 250,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 209,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 85,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 65,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 144,
+    "B": 146,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 3,
+    "graph_hurt": 1,
+    "mcnemar_p": 0.625
+   }
+  },
+  "gpt6.2-sol-medium": {
+   "R1": {
+    "n": 350,
+    "A": 302,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 48,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 50,
+    "B": 250,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 200,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 70,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 80,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 146,
+    "B": 147,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 1,
+    "graph_hurt": 0,
+    "mcnemar_p": 1.0
+   }
+  },
+  "gpt6.2-sol-high": {
+   "R1": {
+    "n": 350,
+    "A": 304,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 46,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 43,
+    "B": 250,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 207,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 69,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 81,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 140,
+    "B": 149,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 9,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.003906
+   }
+  },
+  "grok4.7-low": {
+   "R1": {
+    "n": 350,
+    "A": 19,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 331,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 11,
+    "B": 249,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 238,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 4,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 146,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 20,
+    "B": 47,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 28,
+    "graph_hurt": 1,
+    "mcnemar_p": 0.0
+   },
+   "F": {
+    "n": 300,
+    "A": 127,
+    "B": 127,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 2,
+    "graph_hurt": 2,
+    "mcnemar_p": 1.0
+   }
+  },
+  "grok4.7-medium": {
+   "R1": {
+    "n": 350,
+    "A": 18,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 332,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 9,
+    "B": 249,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 240,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 1,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 149,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 20,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 28,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "F": {
+    "n": 300,
+    "A": 131,
+    "B": 128,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 2,
+    "graph_hurt": 5,
+    "mcnemar_p": 0.453125
+   }
+  },
+  "grok4.7-high": {
+   "R1": {
+    "n": 350,
+    "A": 19,
+    "B": 350,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 331,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 7,
+    "B": 249,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 243,
+    "graph_hurt": 1,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 1,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 149,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 20,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 28,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "F": {
+    "n": 300,
+    "A": 127,
+    "B": 131,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 4,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.125
+   }
+  },
+  "composer2.5": {
+   "R1": {
+    "n": 350,
+    "A": 200,
+    "B": 347,
+    "answered_A": 350,
+    "answered_B": 350,
+    "both_answered": 350,
+    "graph_helped": 148,
+    "graph_hurt": 1,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 10,
+    "B": 249,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 239,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 48,
+    "B": 150,
+    "answered_A": 150,
+    "answered_B": 150,
+    "both_answered": 150,
+    "graph_helped": 102,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 48,
+    "B": 48,
+    "answered_A": 48,
+    "answered_B": 48,
+    "both_answered": 48,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 133,
+    "B": 134,
+    "answered_A": 300,
+    "answered_B": 300,
+    "both_answered": 300,
+    "graph_helped": 5,
+    "graph_hurt": 4,
+    "mcnemar_p": 1.0
+   }
+  },
+  "glm": {
+   "R1": {
+    "n": 350,
+    "A": 0,
+    "B": 270,
+    "answered_A": 0,
+    "answered_B": 270,
+    "both_answered": 0,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "R2": {
+    "n": 250,
+    "A": 0,
+    "B": 249,
+    "answered_A": 0,
+    "answered_B": 250,
+    "both_answered": 0,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "R3": {
+    "n": 150,
+    "A": 5,
+    "B": 120,
+    "answered_A": 40,
+    "answered_B": 120,
+    "both_answered": 40,
+    "graph_helped": 35,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 0,
+    "B": 0,
+    "answered_A": 0,
+    "answered_B": 0,
+    "both_answered": 0,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 32,
+    "B": 9,
+    "answered_A": 80,
+    "answered_B": 18,
+    "both_answered": 0,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   }
+  },
+  "gemini-agy": {
+   "R1": {
+    "n": 350,
+    "A": 216,
+    "B": 310,
+    "answered_A": 310,
+    "answered_B": 310,
+    "both_answered": 310,
+    "graph_helped": 94,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R2": {
+    "n": 250,
+    "A": 18,
+    "B": 250,
+    "answered_A": 250,
+    "answered_B": 250,
+    "both_answered": 250,
+    "graph_helped": 232,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "R3": {
+    "n": 150,
+    "A": 37,
+    "B": 150,
+    "answered_A": 70,
+    "answered_B": 150,
+    "both_answered": 70,
+    "graph_helped": 33,
+    "graph_hurt": 0,
+    "mcnemar_p": 0.0
+   },
+   "T": {
+    "n": 48,
+    "A": 10,
+    "B": 10,
+    "answered_A": 10,
+    "answered_B": 10,
+    "both_answered": 10,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   },
+   "F": {
+    "n": 300,
+    "A": 0,
+    "B": 0,
+    "answered_A": 0,
+    "answered_B": 0,
+    "both_answered": 0,
+    "graph_helped": 0,
+    "graph_hurt": 0,
+    "mcnemar_p": null
+   }
+  }
+ },
+ "mcnemar_pooled_descriptive_only": {
+  "R1": {
+   "graph_helped": 1744,
+   "graph_hurt": 1,
+   "mcnemar_p": 0.0
+  },
+  "R2": {
+   "graph_helped": 2472,
+   "graph_hurt": 2,
+   "mcnemar_p": 0.0
+  },
+  "R3": {
+   "graph_helped": 1143,
+   "graph_hurt": 0,
+   "mcnemar_p": 0.0
+  },
+  "T": {
+   "graph_helped": 86,
+   "graph_hurt": 1,
+   "mcnemar_p": 0.0
+  },
+  "F": {
+   "graph_helped": 43,
+   "graph_hurt": 23,
+   "mcnemar_p": 0.018657
+  }
+ },
+ "n_questions": 1098,
+ "families": {
+  "R1": 350,
+  "R2": 250,
+  "R3": 150,
+  "T": 48,
+  "F": 300
+ },
+ "seed": 20261209
+}

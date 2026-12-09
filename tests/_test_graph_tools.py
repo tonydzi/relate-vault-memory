@@ -320,7 +320,7 @@ def test_mcp_initialize_and_list(store):
         assert result["serverInfo"]["version"], result
         response = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         names = sorted(tool["name"] for tool in response["result"]["tools"])
-    assert names == ["vault_as_of", "vault_history", "vault_recall", "vault_stale", "vault_why"], names
+    assert names == ["vault_as_of", "vault_history", "vault_links", "vault_recall", "vault_stale", "vault_why"], names
 
 
 def test_mcp_initialize_negotiates_protocol(store):

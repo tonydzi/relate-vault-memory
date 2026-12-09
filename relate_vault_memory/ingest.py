@@ -8,7 +8,8 @@ What it does
     (:Note)-[:LINKS {sentence}]->(:Note). "# heading" lines (CommonMark ATX) are skipped;
     underlined "===" / "---" headings are read as plain text. Links to missing notes
     or to the note itself are dropped. A note whose frontmatter has
-    superseded_by: "[[new]]" gets (new)-[:SUPERSEDES]->(note).
+    superseded_by: "[[new]]" gets (new)-[:SUPERSEDES]->(note); a note whose frontmatter
+    has supersedes: "[[old]]" gets (note)-[:SUPERSEDES]->(old).
     The sentence that carries the link is kept on the edge, so an agent can see
     WHY two notes are connected, not only that they are.
 
@@ -123,7 +124,8 @@ def ingest(vault_dir, store_dir, embed=True):
 
     Only top-level *.md files of vault_dir are read (no subfolders yet).
     SUPERSEDES edges come ONLY from frontmatter: a note with `superseded_by: "[[new]]"`
-    (exactly one link, existing target, not itself) gets new -> note. Link sentences
+    gets new -> note, a note with `supersedes: "[[old]]"` gets note -> old (exactly one
+    link, existing target, not itself). Link sentences
     are never read for replacement words: that guess was removed on 08.12 after four
     review rounds each found a new false edge in it, and on the demo vault it found
     the same 10 pairs the frontmatter already states, so it added no new edge.
@@ -163,12 +165,21 @@ def ingest(vault_dir, store_dir, embed=True):
     # an LLM: walk the chain, take the end. Source: the OLD note's own frontmatter
     # `superseded_by`, i.e. the author's statement; no type check (the author decided).
     # A missing target or a self-reference is ignored. updated: 2026-12-08
-    sup = []
+    # Both directions are read: the OLD note's `superseded_by: "[[new]]"` and the NEW
+    # note's `supersedes: "[[old]]"`. On the real vault (09.12) 246 notes used the second
+    # form and only 202 the first, so reading one side lost half the chains. A pair
+    # stated on both sides is one edge (seen set). updated: 2026-12-09
+    sup, seen = [], set()
     for i in ids:
-        m = FM_LINK_RX.match(notes[i][0].get("superseded_by", ""))
-        new = m.group(1).strip().lower() if m else ""
-        if new in notes and new != i:
-            sup.append({"a": new, "b": i, "s": "frontmatter superseded_by"})
+        for key, old_side in (("superseded_by", True), ("supersedes", False)):
+            m = FM_LINK_RX.match(notes[i][0].get(key, ""))
+            other = m.group(1).strip().lower() if m else ""
+            if other not in notes or other == i:
+                continue
+            new, old = (other, i) if old_side else (i, other)
+            if (new, old) not in seen:
+                seen.add((new, old))
+                sup.append({"a": new, "b": old, "s": "frontmatter " + key})
 
     db = relate.Database(str(store_dir))
     # Full rebuild, not an upsert: a note or link deleted from the vault must also

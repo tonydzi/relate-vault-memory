@@ -2,8 +2,9 @@
 """graph_tools.py: questions about relationships and time that only the graph can answer.
 
 What it does
-    Four read-only tools over a store built by ingest.py, each one Cypher query (or two)
+    Five read-only tools over a store built by ingest.py, each one Cypher query (or two)
     inside Relate, no embeddings and no LLM:
+      links(id)        who cites a note and what it cites, with the sentence of each link;
       history(id)      the replacement chain a note belongs to, oldest first;
       as_of(id, date)  which version of that chain was in force on a date;
       why(a, b)        the shortest chain of LINKS between two notes, with the sentence
@@ -32,6 +33,7 @@ import relate
 from relate_vault_memory.ingest import SRC
 
 MAX_CHAIN = 50      # longest replacement chain walked; 10 silently cut a 12-version chain (panel 09.12, Codex)
+MAX_LINKS = 50      # links(): per direction; a hub note can have hundreds
 MAX_HOPS = 4        # why(): longer paths explain nothing a reader can follow
 INDEX_TYPE = "index"  # hub notes such as home.md link to everything; why() never routes through them
 
@@ -96,6 +98,26 @@ class GraphTools:
         valid = [c for c in chain if c.get("date") and str(c["date"]) <= date]
         # chain is oldest-first, so the last valid one is the newest in force.
         return {"in_force": valid[-1] if valid else None, "chain": chain}
+
+    def links(self, nid, limit=MAX_LINKS):
+        """Direct links of one note: who cites it (incoming) and what it cites (outgoing).
+
+        Returns {'id', 'incoming': [{id, sentence}], 'outgoing': [{id, sentence}]}, each
+        list sorted by id and cut at `limit`, or None if nid is not in the store.
+        Added 09.12 after the real-vault benchmark: "which note cites X?" was the most
+        common relationship question and no other tool answered it in one call.
+        """
+        if self.note(nid) is None:
+            return None
+        lim = max(1, int(limit))
+        out = {"id": nid.lower()}
+        for key, pat in (("incoming", "(m:Note {src: $src})-[l:LINKS]->(n)"),
+                         ("outgoing", "(n)-[l:LINKS]->(m:Note {src: $src})")):
+            out[key] = self._rows(
+                "MATCH (n:Note {id: $id, src: $src}) MATCH " + pat + " "
+                "RETURN m.id AS id, l.sentence AS sentence ORDER BY id LIMIT $lim",
+                {"id": nid.lower(), "lim": lim})
+        return out
 
     def why(self, a, b, max_hops=MAX_HOPS):
         """Shortest LINKS path between notes a and b, with the sentence behind every hop.
