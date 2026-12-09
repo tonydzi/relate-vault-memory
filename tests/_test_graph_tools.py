@@ -1,8 +1,9 @@
-"""Exercise the vault graph, JSON-RPC server, and CLI without embeddings.
+"""Exercise the vault graph, JSON-RPC server, and CLI without downloading an embedding model.
 
 Machine: MacStudioM4 · Agent: Codex
 """
 
+from array import array
 from contextlib import closing, contextmanager, redirect_stdout
 import io
 import json
@@ -10,6 +11,9 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from unittest.mock import patch
+
+import relate
 
 # Running this file directly puts tests/, rather than the repo root, on sys.path.
 sys.dont_write_bytecode = True
@@ -20,6 +24,7 @@ from relate_vault_memory.__main__ import main as cli_main
 from relate_vault_memory.graph_tools import GraphTools
 from relate_vault_memory.ingest import ingest
 from relate_vault_memory.mcp_server import Server, serve
+from relate_vault_memory.retrieve import Memory
 
 
 MARCH = "decision-2026-03-02-rate-limit"
@@ -44,7 +49,7 @@ STALE_REFERENCES = [
 
 
 @contextmanager
-def temporary_graph(notes):
+def temporary_graph(notes, *, embed=False):
     """Write a small vault and open its temporary Relate store."""
     with tempfile.TemporaryDirectory() as tmp:
         vault = Path(tmp) / "vault"
@@ -52,7 +57,7 @@ def temporary_graph(notes):
         for name, markdown in notes.items():
             (vault / f"{name}.md").write_text(markdown, encoding="utf-8")
         store = Path(tmp) / "store"
-        ingest(vault, store, embed=False)
+        ingest(vault, store, embed=embed)
         with closing(GraphTools(store)) as graph:
             yield graph
 
@@ -88,8 +93,8 @@ def test_history_standalone_and_unknown(store):
         assert history == [], history
 
 
-def test_history_and_as_of_twelve_versions():
-    """History returns all twelve versions in order and the latest is in force afterward."""
+def twelve_version_notes():
+    """Build a policy fixture with eleven successive replacements."""
     versions = [f"v{number}" for number in range(1, 13)]
     notes = {}
     for number, version in enumerate(versions, start=1):
@@ -97,13 +102,40 @@ def test_history_and_as_of_twelve_versions():
         if number < len(versions):
             frontmatter += f'superseded_by: "[[{versions[number]}]]"\n'
         notes[version] = f"---\n{frontmatter}---\nPolicy version {number}.\n"
+    return notes
 
+
+def test_history_and_as_of_twelve_versions():
+    """History returns all twelve versions in order and the latest is in force afterward."""
+    notes = twelve_version_notes()
     with temporary_graph(notes) as graph:
         history = graph.history("v1")
         result = graph.as_of("v1", "2026-01-13")
-    assert [row["id"] for row in history] == versions, history
+    assert [row["id"] for row in history] == list(notes), history
     active = result["in_force"]
     assert active is not None and active["id"] == "v12", result
+
+
+def test_recall_current_across_twelve_versions():
+    """Current recall promotes v12 when the closest vector belongs to v1."""
+    query_vector = [1.0, 0.0, 0.0]
+    other_vector = [0.0, 1.0, 0.0]
+
+    def embed_notes(texts):
+        return [query_vector if text.startswith("v1. ") else other_vector for text in texts]
+
+    class QueryModel:
+        def encode(self, texts, normalize_embeddings=True):
+            return [array("d", query_vector) for _ in texts]
+
+    with patch("relate_vault_memory.ingest.embed_texts", side_effect=embed_notes):
+        with temporary_graph(twelve_version_notes(), embed=True) as graph:
+            memory = Memory(None, model=QueryModel(), db=graph.db)
+            seed = memory.recall("What is the policy?", k=1)
+            assert seed["ranked"] == ["v1"], seed
+            current = memory.recall("What is the current policy?", k=1)
+    assert current["ranked"] == ["v12"], current
+    assert current["time"] == "current", current
 
 
 def test_note_metadata_and_unknown(store):
@@ -353,6 +385,23 @@ def test_mcp_serve_rejects_non_object_requests(store):
     assert replies[3] == {"jsonrpc": "2.0", "id": 4, "result": {}}, replies
 
 
+def test_mcp_serve_handles_non_object_params(store):
+    """Malformed params leave the stdio loop alive through the following ping."""
+    stdin = io.StringIO(
+        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":[1]}\n'
+        '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":"x"}\n'
+        '{"jsonrpc":"2.0","id":3,"method":"ping"}\n'
+    )
+    stdout = io.StringIO()
+    serve(store, stdin=stdin, stdout=stdout)
+    replies = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    assert [reply["id"] for reply in replies] == [1, 2, 3], replies
+    assert all(reply["jsonrpc"] == "2.0" and "error" not in reply for reply in replies), replies
+    assert replies[0]["result"]["protocolVersion"] == "2025-06-18", replies[0]
+    assert replies[1]["result"]["isError"] is True, replies[1]
+    assert replies[2] == {"jsonrpc": "2.0", "id": 3, "result": {}}, replies[2]
+
+
 def test_cli_stale(store):
     """The stale CLI command exits successfully and writes the expected JSON."""
     stdout = io.StringIO()
@@ -391,6 +440,35 @@ def test_cli_ingest_requires_store():
         assert valid_status == 0, valid_status
 
 
+def test_cli_ingest_validates_flags_and_skips_embedding():
+    """Reject an unknown flag and a missing vault, then ingest without embeddings."""
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        vault.mkdir()
+        (vault / "policy.md").write_text("Example policy.\n", encoding="utf-8")
+        store = Path(tmp) / "store"
+        # A regression that enables embedding still runs offline and writes a real vector.
+        with patch("relate_vault_memory.ingest.embed_texts", return_value=[[1.0, 0.0, 0.0]]):
+            with redirect_stdout(io.StringIO()):
+                for args in (
+                    ["ingest", str(vault), str(store), "--bogus"],
+                    ["ingest", "--no-embed", str(store)],
+                ):
+                    status = cli_main(args)
+                    assert status == 2, (args, status)
+                    assert not store.exists(), store
+                status = cli_main(["ingest", str(vault), str(store), "--no-embed"])
+        assert status == 0, status
+        assert store.is_dir(), store
+        with closing(relate.Database(str(store))) as db:
+            notes = db.execute("MATCH (n:Note) RETURN n.id AS id").data
+            embedded = db.execute(
+                "MATCH (n:Note) WHERE n.rvm_embedding IS NOT NULL RETURN count(n) AS count"
+            ).data
+        assert notes == [{"id": "policy"}], notes
+        assert embedded == [{"count": 0}], embedded
+
+
 def main():
     """Build the fixture store, run every case, and report a failing exit status."""
     failures = 0
@@ -407,6 +485,7 @@ def main():
             (test_history_follows_replacement_edges, ()),
             (test_history_standalone_and_unknown, (store,)),
             (test_history_and_as_of_twelve_versions, ()),
+            (test_recall_current_across_twelve_versions, ()),
             (test_note_metadata_and_unknown, (store,)),
             (test_as_of_date_boundaries, (store,)),
             (test_why_sentences_and_direction, (store,)),
@@ -421,9 +500,11 @@ def main():
             (test_mcp_bad_arguments, (store,)),
             (test_mcp_serve_json_lines, (store,)),
             (test_mcp_serve_rejects_non_object_requests, (store,)),
+            (test_mcp_serve_handles_non_object_params, (store,)),
             (test_cli_stale, (store,)),
             (test_cli_wrong_arg_count, (store,)),
             (test_cli_ingest_requires_store, ()),
+            (test_cli_ingest_validates_flags_and_skips_embedding, ()),
         ]
         for case, args in cases:
             try:

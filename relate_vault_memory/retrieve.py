@@ -126,7 +126,7 @@ class Memory:
     def _chain_end(self, nid, when):
         """Newest (no incoming SUPERSEDES) or oldest (no outgoing) note in nid's chain, or None."""
         rows = self._rows(
-            "MATCH p = (d:Note {id: $id, src: $src})-[:SUPERSEDES*0..10]-(x:Note {src: $src}) "
+            "MATCH p = (d:Note {id: $id, src: $src})-[:SUPERSEDES*0..50]-(x:Note {src: $src}) "  # same bound as graph_tools.MAX_CHAIN
             # every node on the path is ours, and only edges between our notes count
             "WHERE all(m IN nodes(p) WHERE m.src = $src) "
             "OPTIONAL MATCH (x)<-[i:SUPERSEDES]-(:Note {src: $src}) "

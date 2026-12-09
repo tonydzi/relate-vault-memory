@@ -135,7 +135,7 @@ python tests/_test_relate_vault.py   # ingest + recall, fake embeddings, no down
 python tests/_test_graph_tools.py    # history / as_of / why / stale / MCP / CLI
 ```
 
-Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 20 tests, and 15 out of 15 deliberate code mutations make them fail. Bugs found by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
+Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 23 tests; 18 of 19 deliberate code mutations make them fail (the survivor only changes the embedding path, which needs a 1 GB model download that unit tests skip on purpose). Bugs found in three rounds by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
 
 ## Prior work and AI tools (disclosure)
 

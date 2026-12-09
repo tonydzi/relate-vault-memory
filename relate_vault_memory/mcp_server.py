@@ -91,10 +91,13 @@ class Server:
             # It used to crash serve() with AttributeError (panel 09.12, Codex/Gemini/GLM).
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
         mid, method = msg.get("id"), msg.get("method")
+        # params must be an object; a list or a scalar is treated as "no params" so a
+        # bad client can never crash the loop (panel round 2: params=[1] killed serve()).
+        params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
         if mid is None:
             return None  # notification, e.g. notifications/initialized
         if method == "initialize":
-            asked = (msg.get("params") or {}).get("protocolVersion")
+            asked = params.get("protocolVersion")
             res = {"protocolVersion": asked if asked in SUPPORTED else PROTOCOL, "capabilities": {"tools": {}},
                    "serverInfo": {"name": NAME, "version": VERSION}}
         elif method == "ping":
@@ -102,7 +105,7 @@ class Server:
         elif method == "tools/list":
             res = {"tools": TOOLS}
         elif method == "tools/call":
-            p = msg.get("params") or {}
+            p = params
             try:
                 out = self.call(p.get("name"), p.get("arguments") or {})
                 res = {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "isError": False}
