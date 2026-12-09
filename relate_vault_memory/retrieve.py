@@ -67,12 +67,14 @@ class Memory:
         'time': 'current' | 'original' | None}.
         """
         qv = self._embed(question)
-        # Step 1: semantic seeds from Relate's vector index. The index is built on
-        # rvm_embedding, which only this tool writes, so foreign :Note vectors are
-        # not in it and cannot take LIMIT k slots (no post-filter needed).
+        # Step 1: semantic seeds from Relate's vector index on rvm_embedding. The
+        # {src: $src} pattern is applied BEFORE LIMIT k (checked live 09.12: three
+        # closer foreign vectors did not take our two slots), so a foreign :Note that
+        # happens to carry rvm_embedding is never returned and never crowds the limit
+        # (panel round 15, Codex). updated: 2026-12-09
         seeds = self._rows(
-            "MATCH (n:Note) SEARCH n IN (VECTOR INDEX rvm_note_embed FOR $q LIMIT $k) SCORE AS s "
-            "RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k})
+            "MATCH (n:Note {src: $src}) SEARCH n IN (VECTOR INDEX rvm_note_embed FOR $q LIMIT $k) SCORE AS s "
+            "RETURN n.id AS id, s ORDER BY s DESC", {"q": qv, "k": k, "src": SRC})
         score = {r["id"]: r["s"] for r in seeds}
         top = [r["id"] for r in seeds[:SEEDS]]
         # Step 2: one hop from the seeds, scored in the same engine.
