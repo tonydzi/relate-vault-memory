@@ -3,7 +3,7 @@
 
 What it does
     A thin wrapper so a judge can try every graph tool from a shell, no agent needed:
-      ingest VAULT STORE [--no-embed]   build the store from a vault folder
+      ingest VAULT STORE [--no-embed]   build the store from a vault folder (flag may go anywhere)
       history STORE ID                  replacement chain, oldest first
       as-of STORE ID YYYY-MM-DD         version in force on that date
       why STORE A B                     shortest link chain with sentences
