@@ -1119,6 +1119,48 @@ def test_failed_load_rolls_back(context):
             db.close()
 
 
+def test_foreign_rvm_embedding_excluded(context):
+    """Foreign vectors must not crowd owned notes out of recall results."""
+    with tempfile.TemporaryDirectory() as temp_dir:
+        root = Path(temp_dir)
+        vault = root / "vault"
+        vault.mkdir()
+        (vault / "ours-1.md").write_text("First note.\n", encoding="utf-8")
+        (vault / "ours-2.md").write_text("Second note.\n", encoding="utf-8")
+        store = root / "store"
+        question = "Find our notes"
+        query_vector = vector("query: " + question)
+
+        ingest_module.ingest(vault, store, embed=False)
+
+        db = relate.Database(str(store))
+        try:
+            db.execute(
+                "MATCH (n:Note) SET n.rvm_embedding = $embedding",
+                {"embedding": [-value for value in query_vector]},
+            )
+            for i in range(1, 4):
+                db.execute(
+                    "CREATE (:Note {id: $id, src: $src, rvm_embedding: $embedding})",
+                    {
+                        "id": f"foreign-{i}",
+                        "src": "someone-else",
+                        "embedding": query_vector,
+                    },
+                )
+            db.flush()
+        finally:
+            db.close()
+
+        memory = Memory(store, model=FakeModel())
+        try:
+            result = memory.recall(question, k=2)
+            assert not any(nid.startswith("foreign") for nid in result["ranked"]), result
+            assert set(result["ranked"]) == {"ours-1", "ours-2"}, result
+        finally:
+            memory.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -1132,6 +1174,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_foreign_rvm_embedding_excluded,
         test_failed_load_rolls_back,
         test_split_stray_brackets,
         test_split_inside_link,
