@@ -77,18 +77,24 @@ We measured this before building, on our own private vault, to avoid selling the
 
 So recall is there, but the five tools are the point.
 
+## How it uses Relate
+
+- **Mode: directory store** (embedded `relate.Database(path)`), no server.
+- **Persistent store in this repo: [`store/`](store/)**, built from `demo-vault/` (202 notes, 930 `LINKS`, 10 `SUPERSEDES`) and committed, including Relate's two role files (`store/.relate.lock`, `store/wal/.relate.lock`) so it opens from a fresh clone. The one-minute demo builds its own `ops-store/` directory from `examples/ops-vault` in about a second.
+- **Why directory mode:** judges can open the exact graph the numbers came from, and the store survives between agent sessions, which is the point of a memory. In-memory mode would lose the graph when the MCP server stops; a single file would hide the parts we want to be inspectable.
+
 ## How it works
 
 1. **Ingest** (`relate_vault_memory/ingest.py`). Each `*.md` note becomes `(:Note {id, title, type, date, body})`. Each body `[[link]]` to an existing note becomes `(:Note)-[:LINKS {sentence}]->(:Note)` (`# heading` lines skipped). A note with `superseded_by: "[[newer]]"` gets `(newer)-[:SUPERSEDES]->(note)`. Body text never creates `SUPERSEDES`: an earlier version guessed replacements from words like "replaces", review found a false edge in it four rounds in a row, so it was removed. Delete and reload run in one Relate transaction.
 2. **Graph tools** (`relate_vault_memory/graph_tools.py`), each one or two Cypher queries:
    - `history`: `[:SUPERSEDES*0..10]` around the note, ordered by the edges (a misdated note cannot reorder history);
    - `as_of`: the newest chain member dated on or before the date;
-   - `why`: `shortestPath((a)-[:LINKS*1..4]-(b))` that never routes through index notes such as `home.md`;
+   - `why`: variable-length `[:LINKS*1..4]` paths filtered so they never route through index notes such as `home.md`, shortest kept (plain `shortestPath` + `WHERE` filters after choosing, and missed clean paths);
    - `stale`: `(c)-[:LINKS]->(old)<-[:SUPERSEDES]-(new)` where `c` is living (undated, or dated on/after the replacement) and is not itself replaced.
 3. **Recall** (`relate_vault_memory/retrieve.py`): vector `SEARCH` in Relate, one `LINKS` hop scored by similarity, a typed hop when the question names a note type, and the `SUPERSEDES` chain for "current / originally" questions.
 4. **MCP server** (`relate_vault_memory/mcp_server.py`): newline-delimited JSON-RPC 2.0 over stdio (initialize, tools/list, tools/call, ping), standard library only, so Python 3.9 works.
 
-**Relate features used:** embedded `relate.Database` (directory store), Cypher `MERGE` / `UNWIND` / `DETACH DELETE`, transactions, `CREATE VECTOR INDEX` + `SEARCH ... IN (VECTOR INDEX ...) SCORE AS`, `vector.similarity.cosine`, variable-length paths, `shortestPath`, list predicates `all()` / `none()`, `EXISTS {}` subqueries, `OPTIONAL MATCH`.
+**Relate features used:** embedded `relate.Database` (directory store), Cypher `MERGE` / `UNWIND` / `DETACH DELETE`, transactions, `CREATE VECTOR INDEX` + `SEARCH ... IN (VECTOR INDEX ...) SCORE AS`, `vector.similarity.cosine`, variable-length paths, list predicates `all()` / `none()`, `EXISTS {}` subqueries, `OPTIONAL MATCH`.
 
 ## Recall numbers (read the caveats first)
 
