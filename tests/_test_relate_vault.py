@@ -1046,6 +1046,26 @@ def test_split_inside_link(context):
         ]
 
 
+def test_split_stray_brackets(context):
+    """Stray closing brackets must not split sentences inside wikilinks."""
+    assert ingest_module.split_sentences(
+        "Use ]] carefully. See [[target|Dr. Smith]] today."
+    ) == ["Use ]] carefully.", "See [[target|Dr. Smith]] today."]
+
+    assert ingest_module.split_sentences(
+        "]] See [[target|Dr. Smith]]. Next."
+    ) == ["]] See [[target|Dr. Smith]].", "Next."]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        note = Path(tmp) / "note.md"
+        note.write_text(
+            "Use ]] carefully. See [[target|Dr. Smith]] today.\n",
+            encoding="utf-8",
+        )
+        _, _, links = ingest_module.parse_note(note)
+        assert links == [("target", "See Dr. Smith today.")]
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -1059,6 +1079,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_split_stray_brackets,
         test_split_inside_link,
         test_link_label_render,
         test_tag_line_keeps_links,

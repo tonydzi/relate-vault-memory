@@ -58,16 +58,17 @@ def split_sentences(line):
     Input: one line of text. Output: list of non-empty sentences (stripped).
     A label such as [[target|Dr. Smith]] contains ". " but is one link; cutting there
     left two halves that no longer matched LINK_RX and the link was lost (panel round 12,
-    Codex). A cut is made only where every "[[" before it is already closed by "]]".
+    Codex). A cut is never made inside the span of a real link (a LINK_RX match); a
+    bracket count was fooled by a stray "]]" earlier in the line (round 13, Codex, Grok).
     updated: 2026-12-09
     """
+    spans = [(m.start(), m.end()) for m in LINK_RX.finditer(line)]
     out, start = [], 0
     for m in SENT_RX.finditer(line):
-        head = line[start:m.start()]
-        # Unbalanced "[[" before this gap means the gap is inside a link: keep going.
-        if line[:m.start()].count("[[") > line[:m.start()].count("]]"):
+        # The gap lies inside a link such as [[t|Dr. Smith]]: not a sentence end.
+        if any(a < m.start() < b for a, b in spans):
             continue
-        out.append(head)
+        out.append(line[start:m.start()])
         start = m.end()
     out.append(line[start:])
     return [x.strip() for x in out if x.strip()]
