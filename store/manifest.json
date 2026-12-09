@@ -2,11 +2,11 @@
   "format_version": 9,
   "next_node_id": 202,
   "next_rel_id": 940,
-  "checkpoint_lsn": 3,
-  "commit_ts": 4,
+  "checkpoint_lsn": 1,
+  "commit_ts": 1,
   "node_parts": [
     {
-      "path": "nodes/0-262144-24b92eb218efdf21dcc781b729b0a380.parquet",
+      "path": "nodes/0-262144-bff1390dd1c14e14f560ecf78467f2b0.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 202,
@@ -15,7 +15,7 @@
   ],
   "rel_parts": [
     {
-      "path": "relationships/0-262144-bf2b6ecac4f7770bc72e20a00753b5c2.parquet",
+      "path": "relationships/0-262144-cad95aab4b0fc2d0cc8fc5d91f95e2cd.parquet",
       "id_lo": 0,
       "id_hi": 262144,
       "rows": 940,

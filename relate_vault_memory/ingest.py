@@ -148,16 +148,6 @@ def ingest(vault_dir, store_dir, embed=True):
     ids = list(notes)
     vecs = embed_texts([notes[i][0].get("title", i) + ". " + notes[i][1] for i in ids]) if embed else None
 
-    db = relate.Database(str(store_dir))
-    # Full rebuild, not an upsert: a note or link deleted from the vault must also
-    # disappear from the graph, so the store is emptied before loading.
-    # Only nodes this tool wrote (src = SRC) are removed; other :Note nodes and any
-    # other label in a shared store are left alone (panel 08.12: a bare :Note wipe
-    # deleted foreign notes). updated: 2026-12-08
-    # Known contract: DETACH also drops relationships that foreign nodes drew TO our
-    # notes, because the notes themselves are recreated. A shared store that needs
-    # such edges must re-create them after ingest; this tool does not track them.
-    db.execute("MATCH (n:Note {src: $src}) DETACH DELETE n", {"src": SRC})
     rows = []
     for n, i in enumerate(ids):
         f, body, _ = notes[i]
@@ -168,10 +158,7 @@ def ingest(vault_dir, store_dir, embed=True):
             # foreign :Note vectors in a shared store never take LIMIT k slots.
             row["rvm_embedding"] = vecs[n]
         rows.append(row)
-    db.execute("UNWIND $rows AS r MERGE (n:Note {id: r.id, src: r.src}) SET n += r", {"rows": rows})
     edges = [{"a": i, "b": t, "s": s} for i in ids for t, s in notes[i][2] if t in notes and t != i]
-    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
-               "MERGE (a)-[r:LINKS]->(b) SET r.sentence = e.s", {"es": edges, "src": SRC})
     # SUPERSEDES (new -> old) lets the graph answer "current" vs "original" without
     # an LLM: walk the chain, take the end. Source: the OLD note's own frontmatter
     # `superseded_by`, i.e. the author's statement; no type check (the author decided).
@@ -182,8 +169,32 @@ def ingest(vault_dir, store_dir, embed=True):
         new = m.group(1).strip().lower() if m else ""
         if new in notes and new != i:
             sup.append({"a": new, "b": i, "s": "frontmatter superseded_by"})
-    db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
-               "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup, "src": SRC})
+
+    db = relate.Database(str(store_dir))
+    # Full rebuild, not an upsert: a note or link deleted from the vault must also
+    # disappear from the graph, so our notes are deleted before loading.
+    # Only nodes this tool wrote (src = SRC) are removed; other :Note nodes and any
+    # other label in a shared store are left alone (panel 08.12: a bare :Note wipe
+    # deleted foreign notes). updated: 2026-12-08
+    # Known contract: DETACH also drops relationships that foreign nodes drew TO our
+    # notes, because the notes themselves are recreated. A shared store that needs
+    # such edges must re-create them after ingest; this tool does not track them.
+    # Delete and load are ONE transaction: if any write fails, rollback restores the
+    # previous graph instead of leaving it empty or half-built (panel round 14, Codex).
+    # updated: 2026-12-09
+    db.begin_transaction()
+    try:
+        db.execute("MATCH (n:Note {src: $src}) DETACH DELETE n", {"src": SRC})
+        db.execute("UNWIND $rows AS r MERGE (n:Note {id: r.id, src: r.src}) SET n += r", {"rows": rows})
+        db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
+                   "MERGE (a)-[r:LINKS]->(b) SET r.sentence = e.s", {"es": edges, "src": SRC})
+        db.execute("UNWIND $es AS e MATCH (a:Note {id: e.a, src: $src}), (b:Note {id: e.b, src: $src}) "
+                   "MERGE (a)-[r:SUPERSEDES]->(b) SET r.sentence = e.s", {"es": sup, "src": SRC})
+        db.commit_transaction()
+    except BaseException:
+        db.rollback_transaction()
+        db.close()
+        raise
     db.flush()
     # Count only our own notes: node_count() would include foreign nodes in a shared store.
     n_ours = db.execute("MATCH (n:Note {src: $src}) RETURN count(n) AS c", {"src": SRC}).data[0]["c"]

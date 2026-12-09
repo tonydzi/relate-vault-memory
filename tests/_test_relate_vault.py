@@ -1066,6 +1066,59 @@ def test_split_stray_brackets(context):
         assert links == [("target", "See Dr. Smith today.")]
 
 
+def test_failed_load_rolls_back(context):
+    """A failed rebuild restores the previous notes and their link."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        vault_a = root / "vault-a"
+        vault_b = root / "vault-b"
+        store = root / "store"
+        vault_a.mkdir()
+        vault_b.mkdir()
+        (vault_a / "note-a.md").write_text("See [[note-b]].", encoding="utf-8")
+        (vault_a / "note-b.md").write_text("Note B.", encoding="utf-8")
+        (vault_b / "note-c.md").write_text("Note C.", encoding="utf-8")
+
+        ingest_module.ingest(vault_a, store, embed=False)
+        real_database = relate.Database
+
+        class FailingDatabase:
+            def __init__(self, *args, **kwargs):
+                self.db = real_database(*args, **kwargs)
+
+            def execute(self, query, *args, **kwargs):
+                if "MERGE (a)-[r:LINKS]" in query:
+                    raise RuntimeError("injected link load failure")
+                return self.db.execute(query, *args, **kwargs)
+
+            def __getattr__(self, name):
+                return getattr(self.db, name)
+
+        try:
+            ingest_module.relate.Database = FailingDatabase
+            try:
+                ingest_module.ingest(vault_b, store, embed=False)
+            except RuntimeError as exc:
+                assert str(exc) == "injected link load failure"
+            else:
+                raise AssertionError("Expected the rebuild to fail")
+        finally:
+            ingest_module.relate.Database = real_database
+
+        db = real_database(str(store))
+        try:
+            ids = {row["id"] for row in db.execute(
+                "MATCH (n:Note) RETURN n.id AS id"
+            ).data}
+            links = {(row["a"], row["b"]) for row in db.execute(
+                "MATCH (a:Note)-[:LINKS]->(b:Note) RETURN a.id AS a, b.id AS b"
+            ).data}
+            assert ids == {"note-a", "note-b"}
+            assert ("note-a", "note-b") in links
+        finally:
+            db.close()
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -1079,6 +1132,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_failed_load_rolls_back,
         test_split_stray_brackets,
         test_split_inside_link,
         test_link_label_render,
