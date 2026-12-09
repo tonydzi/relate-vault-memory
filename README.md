@@ -83,6 +83,14 @@ So recall is there, but the five tools are the point.
 - **Persistent store in this repo: [`store/`](store/)**, built from `demo-vault/` (202 notes, 930 `LINKS`, 10 `SUPERSEDES`) and committed, including Relate's two role files (`store/.relate.lock`, `store/wal/.relate.lock`) so it opens from a fresh clone. The one-minute demo builds its own `ops-store/` directory from `examples/ops-vault` in about a second.
 - **Why directory mode:** judges can open the exact graph the numbers came from, and the store survives between agent sessions, which is the point of a memory. In-memory mode would lose the graph when the MCP server stops; a single file would hide the parts we want to be inspectable.
 
+Look inside the committed graph with plain Cypher (no embeddings needed):
+
+```bash
+python -c "import relate; db = relate.Database('store'); print(db.execute('MATCH (n:Note) RETURN n.type AS type, count(*) AS notes ORDER BY notes DESC').data); print(db.execute('MATCH (new:Note)-[:SUPERSEDES]->(old:Note) RETURN old.title AS old, new.title AS new LIMIT 3').data)"
+```
+
+Expected: 50 person, 40 meeting, 32 decision, 25 project ... notes, and replacement pairs such as *Project Gannet deadline (2025-03-06)* -> *(2025-07-20)*.
+
 ## How it works
 
 1. **Ingest** (`relate_vault_memory/ingest.py`). Each `*.md` note becomes `(:Note {id, title, type, date, body})`. Each body `[[link]]` to an existing note becomes `(:Note)-[:LINKS {sentence}]->(:Note)` (`# heading` lines skipped). A note with `superseded_by: "[[newer]]"` gets `(newer)-[:SUPERSEDES]->(note)`. Body text never creates `SUPERSEDES`: an earlier version guessed replacements from words like "replaces", review found a false edge in it four rounds in a row, so it was removed. Delete and reload run in one Relate transaction.
