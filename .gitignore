@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
 .venv/
-**/.relate.lock
+# Relate 1.6.0 lock files contain persistent storage-role headers.
+# Preserve them in a distributed store; writer locks remain ignored.
 **/.relate.writer

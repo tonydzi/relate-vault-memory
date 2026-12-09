@@ -41,8 +41,10 @@ class Memory:
     None loads multilingual-e5-base on first use.
     """
 
-    def __init__(self, store_dir, model=None):
-        self.db = relate.Database(str(store_dir))
+    def __init__(self, store_dir, model=None, db=None):
+        # db: an already open relate.Database on the same store (the MCP server shares
+        # one handle between GraphTools and Memory instead of opening the dir twice).
+        self.db = db if db is not None else relate.Database(str(store_dir))
         # Index creation is idempotent: a reopened store keeps it.
         try:
             self.db.execute("CREATE VECTOR INDEX rvm_note_embed IF NOT EXISTS FOR (n:Note) ON n.rvm_embedding")

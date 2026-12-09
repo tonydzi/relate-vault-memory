@@ -1,44 +1,98 @@
 # relate-vault-memory
 
-Agent memory for an Obsidian-style markdown vault, stored in [Relate](https://relatedb.ai) (embedded graph database by Neo4j).
-A wiki link inside a note becomes a typed graph edge that keeps the sentence it came from, so the memory can say **why** two notes are related and **which decision replaced which**.
+**Your notes change. Your agent's memory should know which version is true today, and why.**
 
-Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com). Work in progress: see [Status](#status).
+Team knowledge lives in markdown (Obsidian, wikis, runbooks). Decisions get replaced, but the runbook, the FAQ and the SDK comment that cite the old decision do not update themselves. An agent that reads that memory with vector search finds *a* matching note, not *the one in force*.
 
-## What it does
+relate-vault-memory loads a markdown vault into [Relate](https://relatedb.ai) (Neo4j's embedded graph database) so the relationships do the work:
 
-1. **Ingest.** Every `*.md` note becomes `(:Note {id, title, type, date, body})`. Every `[[link]]` in the body (`# heading` lines are skipped; underlined `===` / `---` headings are read as plain text) that points to another existing note becomes `(:Note)-[:LINKS {sentence}]->(:Note)`; links to missing notes or to the note itself are dropped. A note whose frontmatter says `superseded_by: "[[newer-note]]"` gets a `SUPERSEDES` edge from the newer note: the author said so, so there is no word list and no type check, and the value must be exactly one link ("not [[x]]" is ignored). Body text never creates a `SUPERSEDES` edge. An earlier version guessed replacements from words like "replaces"; four review rounds each found a new false edge in that guess, and it added nothing on the demo vault, so it was removed. A vault without `superseded_by` gets links but no replacement chain.
-2. **Recall.** A question goes through four steps, all inside Relate:
-   - vector `SEARCH` over the notes (multilingual-e5-base embeddings, local, no API key);
-   - one graph hop from the top seeds, scored by seed score and neighbour similarity;
-   - a typed hop: if the question names a note type (tool, project...), linked notes of that type come right after the seed;
-   - time: "current / latest" and "originally / first" questions walk the `SUPERSEDES` chain and return its end.
+- every `[[wikilink]]` becomes a `LINKS` edge that **keeps the sentence it came from** (provenance: *why* two notes are related);
+- every `superseded_by:` in frontmatter becomes a `SUPERSEDES` edge (a change history the author declared, not one a model guessed);
+- five tools, available from the shell and as an **MCP server** for Claude Code, Codex, Cursor or any MCP client.
 
-No LLM is called anywhere. No key is needed to run it.
+No LLM is called inside the tool. No API key is needed. Everything runs locally in one Python process.
 
-## Storage mode and why
+Built for the [Relate by Neo4j Hackathon](https://relate.devpost.com) (Nov 11 - Dec 11, 2026).
 
-The store is a Relate **directory store** committed in [`store/`](store/), built from the synthetic [`demo-vault/`](demo-vault/).
-Why a directory store and not `:memory:`: judges can open the exact graph the numbers came from, and a rebuild is reproducible byte for byte (`.gitattributes` keeps the store binary).
-One store mirrors one vault: re-ingest replaces the notes this tool wrote (tagged `src = relate-vault-memory`) and leaves other nodes alone.
-
-## Relate features used
-
-Embedded `relate.Database`, Cypher `MERGE` / `UNWIND`, `CREATE VECTOR INDEX` + `SEARCH ... IN (VECTOR INDEX ...) SCORE AS`, `vector.similarity.cosine`, variable-length paths `[:SUPERSEDES*0..10]` with `all(m IN nodes(p) ...)`, `OPTIONAL MATCH`, `DETACH DELETE`.
-
-## Run
+## Demo in one minute
 
 ```bash
-python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install relate-db==1.6.0 sentence-transformers
-python -c "from relate_vault_memory.ingest import ingest; print(ingest('demo-vault', 'store'))"
-python -c "from relate_vault_memory.retrieve import Memory; m = Memory('store'); print(m.recall('What is the current deadline for Project Gannet?')); m.close()"
-python tests/_test_relate_vault.py                  # 33 tests, fake embeddings, no download
+git clone https://github.com/tonydzi/relate-vault-memory && cd relate-vault-memory
+python3 -m venv .venv && . .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -e .                                     # only dependency: relate-db 1.6.0
+python -m relate_vault_memory ingest examples/ops-vault ops-store --no-embed
+python -m relate_vault_memory stale ops-store
 ```
 
-## Numbers (read the caveats first)
+`examples/ops-vault` is 12 synthetic notes about an API rate limit that changed twice (100 -> 40 -> 60 req/s). `stale` answers: *which living notes still cite a replaced decision?*
 
-Benchmark: memory-bench v0.1 from our earlier project [sqlite-graph-memory](https://github.com/tonydzi/sqlite-graph-memory) (202 synthetic notes, 91 questions). Adapter: [`bench_adapter/relate_vault.py`](bench_adapter/relate_vault.py), result: [`bench_adapter/result-relate-vault-memory.json`](bench_adapter/result-relate-vault-memory.json).
+```json
+[
+  {"note": "postmortem-2026-11-02-sdk-retries", "cites": "decision-2026-06-18-rate-limit",
+   "replaced_by": "decision-2026-10-05-rate-limit",
+   "sentence": "The SDK backs off at 40 requests per second because it was tuned to decision-2026-06-18-rate-limit."},
+  {"note": "runbook-api-throttling", "cites": "decision-2026-06-18-rate-limit",
+   "replaced_by": "decision-2026-10-05-rate-limit",
+   "sentence": "Check the key's request rate against the limit in decision-2026-06-18-rate-limit."}
+]
+```
+
+The meeting from April and the June incident also cite old decisions, but they were written *before* the change, so they are records of their time and are not flagged. The FAQ cites the newest decision and is not flagged either.
+
+More:
+
+```bash
+python -m relate_vault_memory history ops-store decision-2026-03-02-rate-limit       # 100 -> 40 -> 60, oldest first
+python -m relate_vault_memory as-of   ops-store decision-2026-10-05-rate-limit 2026-07-01   # -> 40 req/s was in force
+python -m relate_vault_memory why     ops-store postmortem-2026-11-02-sdk-retries incident-2026-06-14-db-overload
+```
+
+`why` returns the shortest chain of links and the sentence behind each hop:
+postmortem -> *"The SDK backs off at 40 requests per second because it was tuned to [the June decision]"* -> decision -> *"After the June database overload the limit dropped to 40 requests per second per key"* -> incident.
+
+## Use it from an agent (MCP)
+
+```bash
+python -m relate_vault_memory mcp ops-store      # MCP over stdio, standard library only
+```
+
+Claude Code: `claude mcp add vault -- "$PWD/.venv/bin/python" -m relate_vault_memory mcp "$PWD/ops-store"` (after `pip install -e .`).
+
+| tool | question it answers |
+|---|---|
+| `vault_stale` | which runbooks, FAQs or later notes still cite a replaced decision? |
+| `vault_history` | how did this decision change, oldest first? |
+| `vault_as_of` | what was in force on a given date? |
+| `vault_why` | why are these two notes related? (path + sentences) |
+| `vault_recall` | which notes answer this question? (vector SEARCH + graph hop; store built with embeddings) |
+
+A real run (Claude Code, Sonnet, only these tools, recorded on 2026-12-09, shown in the video): asked *"A customer is throttled at 45 req/s; is our runbook's limit still in force?"*, the agent called `vault_stale`, `vault_history` and `vault_as_of` and answered that the runbook cites the 40 req/s decision, which was replaced on 2026-10-05 by 60 req/s with burst 120, that the SDK postmortem is also stale, and that the SDK backing off at 40 req/s may be why the customer is throttled at 45.
+
+## Why a graph here, and where it does not help
+
+We measured this before building, on our own private vault, to avoid selling the wrong thing:
+
+- **Plain fact lookup: the graph does not help.** 920 real "find the note with this fact" questions, hybrid search (full text + e5 embeddings + reranker) top-12: 61.7%. Replacing 3 of the 12 results with link neighbours: 60.7%. Even a perfect choice of neighbours: 64.6% at most. (Our measurement, 2026-12-08; it used our existing search, not Relate.)
+- **Relationships and change over time: only the graph can answer.** "Which notes are stale?", "what was in force on 1 July?", "why is the postmortem connected to the incident?" are not similarity questions. They are path and edge questions, which is what Relate's Cypher is for. That is what this project is built around.
+
+So recall is there, but the five tools are the point.
+
+## How it works
+
+1. **Ingest** (`relate_vault_memory/ingest.py`). Each `*.md` note becomes `(:Note {id, title, type, date, body})`. Each body `[[link]]` to an existing note becomes `(:Note)-[:LINKS {sentence}]->(:Note)` (`# heading` lines skipped). A note with `superseded_by: "[[newer]]"` gets `(newer)-[:SUPERSEDES]->(note)`. Body text never creates `SUPERSEDES`: an earlier version guessed replacements from words like "replaces", review found a false edge in it four rounds in a row, so it was removed. Delete and reload run in one Relate transaction.
+2. **Graph tools** (`relate_vault_memory/graph_tools.py`), each one or two Cypher queries:
+   - `history`: `[:SUPERSEDES*0..10]` around the note, ordered by the edges (a misdated note cannot reorder history);
+   - `as_of`: the newest chain member dated on or before the date;
+   - `why`: `shortestPath((a)-[:LINKS*1..4]-(b))` that never routes through index notes such as `home.md`;
+   - `stale`: `(c)-[:LINKS]->(old)<-[:SUPERSEDES]-(new)` where `c` is living (undated, or dated on/after the replacement) and is not itself replaced.
+3. **Recall** (`relate_vault_memory/retrieve.py`): vector `SEARCH` in Relate, one `LINKS` hop scored by similarity, a typed hop when the question names a note type, and the `SUPERSEDES` chain for "current / originally" questions.
+4. **MCP server** (`relate_vault_memory/mcp_server.py`): newline-delimited JSON-RPC 2.0 over stdio (initialize, tools/list, tools/call, ping), standard library only, so Python 3.9 works.
+
+**Relate features used:** embedded `relate.Database` (directory store), Cypher `MERGE` / `UNWIND` / `DETACH DELETE`, transactions, `CREATE VECTOR INDEX` + `SEARCH ... IN (VECTOR INDEX ...) SCORE AS`, `vector.similarity.cosine`, variable-length paths, `shortestPath`, list predicates `all()` / `none()`, `EXISTS {}` subqueries, `OPTIONAL MATCH`.
+
+## Recall numbers (read the caveats first)
+
+`store/` is a Relate directory store built from `demo-vault/` (202 synthetic notes), committed so judges can open the exact graph the numbers came from. Benchmark: memory-bench v0.1 from our earlier public project [sqlite-graph-memory](https://github.com/tonydzi/sqlite-graph-memory) (91 questions). Adapter: [`bench_adapter/relate_vault.py`](bench_adapter/relate_vault.py), result: [`bench_adapter/result-relate-vault-memory.json`](bench_adapter/result-relate-vault-memory.json).
 
 | system | R@5 | R@10 | answer | abstains when absent | false abstain (lower is better) |
 |---|---:|---:|---:|---:|---:|
@@ -48,24 +102,38 @@ Benchmark: memory-bench v0.1 from our earlier project [sqlite-graph-memory](http
 | fidelis | 0.86 | 0.93 | 0.42 | 0.18 | 0.16 |
 | bm25 | 0.77 | 0.79 | 0.42 | 0.36 | 0.04 |
 
-Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`, n=6): 0.92 here, 0.25 for the best other system. On `temporal` questions the answer accuracy is 1.00 (10 of 10).
+**Caveats:** in-sample (the typed hop was written after seeing the benchmark's question classes); synthetic data; our own benchmark. It abstains on unanswerable questions less often than sqlite-graph-memory and wrongly abstains more often than bm25. Read these as "the design works on this data", not as a general claim. The real-vault measurement above is the one that says what a graph is *not* for.
 
-**Caveats, honestly:**
-- **In-sample.** The typed hop was written after we had seen the benchmark's question classes. Replacement edges come only from the notes' own `superseded_by` field (10 in the demo vault, checked by a test against the files). These numbers show the design works on this data, not that it generalises. A held-out test on real notes is next.
-- **Synthetic data only**, and the benchmark is our own.
-- **Where it loses:** it abstains on unanswerable questions less often than sqlite-graph-memory (0.36 vs 0.45) and wrongly abstains more often than bm25 (0.16 vs 0.04).
-- Only top-level `*.md` files are read; replacement chains exist only where notes carry `superseded_by`; links resolve by filename only (frontmatter `aliases` are not used).
+Recall needs embeddings (`pip install -e .[recall]`, downloads `intfloat/multilingual-e5-base`, about 1 GB, first run only):
 
-## Prior work and tools (disclosure)
+```bash
+python -m relate_vault_memory recall store "What is the current deadline for Project Gannet?"
+```
 
-- This repository was started on 2026-12-08 for the hackathon. Reused from our earlier, public project sqlite-graph-memory: the benchmark and its answer extractor (`_extract.best_sentence`). The retrieval code here is new and written for Relate.
-- Third party: [Relate](https://relatedb.ai) `relate-db` 1.6.0, [sentence-transformers](https://www.sbert.net) with `intfloat/multilingual-e5-base`.
-- AI tools: code written with Claude Code; tests written by OpenAI Codex (a different model than the author, on purpose); each review round by several other models.
+## Compared with Graphiti / Zep
 
-## Status
+[Graphiti](https://github.com/getzep/graphiti) also keeps time on facts (valid time and record time on edges) and is the stronger choice for chat memory. The difference here: Graphiti extracts facts and decides contradictions with an LLM and runs against a Neo4j / FalkorDB server. relate-vault-memory reads what the author already wrote (wikilinks and `superseded_by`), calls no model, needs no server and no key, and keeps the exact source sentence on every edge. It is for teams whose memory is already a markdown vault and who want answers they can check line by line.
 
-Not finished. 33 tests pass and 37 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
+## Tests
+
+```bash
+python tests/_test_relate_vault.py   # ingest + recall, fake embeddings, no download
+python tests/_test_graph_tools.py    # history / as_of / why / stale / MCP / CLI
+```
+
+Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose, and each was checked to fail on a deliberately broken copy of the code.
+
+## Prior work and AI tools (disclosure)
+
+- This repository was started on 2026-12-08, inside the Contest Period. See [PRIOR_WORK.md](PRIOR_WORK.md) for exactly what was reused: the benchmark and answer extractor from our earlier public project sqlite-graph-memory. All code in `relate_vault_memory/` was written for this hackathon.
+- Third party: [Relate](https://relatedb.ai) `relate-db` 1.6.0 (Apache-2.0); optional [sentence-transformers](https://www.sbert.net) with `intfloat/multilingual-e5-base`.
+- AI tools (significant use): code written with Claude Code (Anthropic Claude Opus); tests written by OpenAI Codex; review rounds by several other models (OpenAI, xAI Grok, Zhipu GLM, Mistral). A human (Anton Dziatkovskii) chose the problem, the scope and what to publish.
+- All data in `demo-vault/` and `examples/` is synthetic (`synthetic: true` in every note). No personal data.
+
+## Limits
+
+Top-level `*.md` files only; links resolve by file name (no `aliases`); replacement chains exist only where notes declare `superseded_by`; `as_of` compares ISO dates as strings; one store mirrors one vault.
 
 ## License
 
-MIT. Invented by Mycroft and Tony, Palo Alto AI Research Lab.
+MIT. Made by Anton Dziatkovskii (Palo Alto AI Research Lab) with Mycroft, his AI co-founder agent.
