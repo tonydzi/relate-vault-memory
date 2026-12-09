@@ -33,7 +33,7 @@ python -m venv .venv && . .venv/bin/activate      # Windows: .venv\Scripts\activ
 pip install relate-db==1.6.0 sentence-transformers
 python -c "from relate_vault_memory.ingest import ingest; print(ingest('demo-vault', 'store'))"
 python -c "from relate_vault_memory.retrieve import Memory; m = Memory('store'); print(m.recall('What is the current deadline for Project Gannet?')); m.close()"
-python tests/_test_relate_vault.py                  # 30 tests, fake embeddings, no download
+python tests/_test_relate_vault.py                  # 31 tests, fake embeddings, no download
 ```
 
 ## Numbers (read the caveats first)
@@ -64,7 +64,7 @@ Recall@5 on questions that need a paraphrase **and** a hop (`paraphrase_bridge`,
 
 ## Status
 
-Not finished. 30 tests pass and 31 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
+Not finished. 31 tests pass and 34 deliberate code mutations are all caught by them. The last external review round still has one open objection (store sharing contract, documented in `ingest()`). Next: `relate serve --mcp` demo with `as_of` / `contradictions` / `why_path` queries, held-out questions, video.
 
 ## License
 

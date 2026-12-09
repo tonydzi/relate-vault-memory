@@ -1030,6 +1030,22 @@ def test_link_label_render(context):
     )
 
 
+def test_split_inside_link(context):
+    """Keep punctuation inside wikilinks and retain the final sentence."""
+    assert ingest_module.split_sentences(
+        "See [[target|Dr. Smith]]. Next one! Last? [[a]] end."
+    ) == ["See [[target|Dr. Smith]].", "Next one!", "Last?", "[[a]] end."]
+
+    with tempfile.TemporaryDirectory() as tmp:
+        note = Path(tmp) / "note.md"
+        note.write_text("See [[target|Dr. Smith]]. Then [[other]].", encoding="utf-8")
+        _, _, links = ingest_module.parse_note(note)
+        assert links == [
+            ("target", "See Dr. Smith."),
+            ("other", "Then other."),
+        ]
+
+
 def main():
     """Build the isolated vault, run every case, and return a failure status."""
     cases = (
@@ -1043,6 +1059,7 @@ def main():
         test_chain_end,
         test_wanted_types,
         test_wanted_types_punctuation,
+        test_split_inside_link,
         test_link_label_render,
         test_tag_line_keeps_links,
         test_frontmatter_quotes,

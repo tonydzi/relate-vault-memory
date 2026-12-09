@@ -52,6 +52,27 @@ HEADING_RX = re.compile(r"^ {0,3}#{1,6}(\s|$)")
 RENDER_RX = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]")
 
 
+def split_sentences(line):
+    """Split one body line into sentences at ". ", "! " or "? ", never inside [[...]].
+
+    Input: one line of text. Output: list of non-empty sentences (stripped).
+    A label such as [[target|Dr. Smith]] contains ". " but is one link; cutting there
+    left two halves that no longer matched LINK_RX and the link was lost (panel round 12,
+    Codex). A cut is made only where every "[[" before it is already closed by "]]".
+    updated: 2026-12-09
+    """
+    out, start = [], 0
+    for m in SENT_RX.finditer(line):
+        head = line[start:m.start()]
+        # Unbalanced "[[" before this gap means the gap is inside a link: keep going.
+        if line[:m.start()].count("[[") > line[:m.start()].count("]]"):
+            continue
+        out.append(head)
+        start = m.end()
+    out.append(line[start:])
+    return [x.strip() for x in out if x.strip()]
+
+
 def parse_note(path):
     """Split one note into frontmatter fields, plain body and link sentences.
 
@@ -78,7 +99,7 @@ def parse_note(path):
     links = []
     # Split by line first, so a "# Heading" never glues onto the next sentence.
     sents = [s for line in body.splitlines() if line.strip() and not HEADING_RX.match(line)
-             for s in SENT_RX.split(line.strip())]
+             for s in split_sentences(line.strip())]
     for sent in sents:
         for target in LINK_RX.findall(sent):
             # The sentence is stored with [[x|label]] rendered as label, so it reads as prose.
