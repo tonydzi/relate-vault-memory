@@ -121,13 +121,13 @@ python tests/_test_relate_vault.py   # ingest + recall, fake embeddings, no down
 python tests/_test_graph_tools.py    # history / as_of / why / stale / MCP / CLI
 ```
 
-Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose, and each was checked to fail on a deliberately broken copy of the code.
+Tests were written by a different AI model (OpenAI Codex) than the code (Claude), on purpose. For the graph tools, MCP server and CLI: 20 tests, and 15 out of 15 deliberate code mutations make them fail. Bugs found by an external review panel (OpenAI Codex, Google Gemini, Zhipu GLM) were fixed with a test for each.
 
 ## Prior work and AI tools (disclosure)
 
 - This repository was started on 2026-12-08, inside the Contest Period. See [PRIOR_WORK.md](PRIOR_WORK.md) for exactly what was reused: the benchmark and answer extractor from our earlier public project sqlite-graph-memory. All code in `relate_vault_memory/` was written for this hackathon.
 - Third party: [Relate](https://relatedb.ai) `relate-db` 1.6.0 (Apache-2.0); optional [sentence-transformers](https://www.sbert.net) with `intfloat/multilingual-e5-base`.
-- AI tools (significant use): code written with Claude Code (Anthropic Claude Opus); tests written by OpenAI Codex; review rounds by several other models (OpenAI, xAI Grok, Zhipu GLM, Mistral). A human (Anton Dziatkovskii) chose the problem, the scope and what to publish.
+- AI tools (significant use): code written with Claude Code (Anthropic Claude Opus); tests written by OpenAI Codex; review rounds by several other models (OpenAI Codex, Google Gemini, xAI Grok, Zhipu GLM, Mistral). A human (Anton Dziatkovskii) chose the problem, the scope and what to publish.
 - All data in `demo-vault/` and `examples/` is synthetic (`synthetic: true` in every note). No personal data.
 
 ## Limits

@@ -25,13 +25,13 @@ What it does not do
     text: a chain exists only where a note's frontmatter says superseded_by.
     Dates are compared as ISO strings (YYYY-MM-DD), the format ingest stores.
 
-updated: 2026-12-09
+updated: 2026-12-09 (panel round 1 fixes)
 """
 import relate
 
 from relate_vault_memory.ingest import SRC
 
-MAX_CHAIN = 10      # longest replacement chain walked, same bound as retrieve._chain_end
+MAX_CHAIN = 50      # longest replacement chain walked; 10 silently cut a 12-version chain (panel 09.12, Codex)
 MAX_HOPS = 4        # why(): longer paths explain nothing a reader can follow
 INDEX_TYPE = "index"  # hub notes such as home.md link to everything; why() never routes through them
 
@@ -106,16 +106,20 @@ class GraphTools:
         Direction is ignored for finding the path; each hop reports the real direction.
         """
         hops = int(max_hops)
+        # Not shortestPath(): Relate picks the one shortest path first and applies WHERE
+        # after, so an index shortcut hid a longer clean path and why() returned None
+        # (panel 09.12, Gemini + GLM). Instead enumerate paths up to `hops`, filter, and
+        # keep the shortest; ties broken by the joined ids so the answer is stable.
         rows = self._rows(
-            "MATCH p = shortestPath((x:Note {id: $a, src: $src})-[:LINKS*1.." + str(hops) + "]-(y:Note {id: $b, src: $src})) "
+            "MATCH p = (x:Note {id: $a, src: $src})-[:LINKS*1.." + str(hops) + "]-(y:Note {id: $b, src: $src}) "
             "WHERE all(m IN nodes(p) WHERE m.src = $src) "
             "AND none(m IN nodes(p)[1..-1] WHERE m.type = $idx) "
-            "RETURN [n IN nodes(p) | n.id] AS ids, "
+            "RETURN [n IN nodes(p) | n.id] AS ids, length(p) AS hops, "
             "[r IN relationships(p) | [startNode(r).id, endNode(r).id, r.sentence]] AS rels",
             {"a": a.lower(), "b": b.lower(), "idx": INDEX_TYPE})
         if not rows:
             return None
-        r = rows[0]
+        r = min(rows, key=lambda x: (x["hops"], "/".join(x["ids"])))
         return {"path": r["ids"],
                 "because": [{"from": s, "to": e, "sentence": t} for s, e, t in r["rels"]]}
 
@@ -123,21 +127,33 @@ class GraphTools:
         """Living notes that still link to a replaced note.
 
         A citing note is "living" when it has no date (a runbook, a project page) or
-        its date is on or after the replacement's date. A dated note written before
-        the replacement is a record of its time and is not flagged. The note that did
-        the replacing and notes that are themselves replaced are never flagged.
+        its date is on or after the date of the note that first replaced the cited one.
+        A dated note written before that is a record of its time and is not flagged.
+        Never flagged: notes that are themselves replaced, and any note in the same
+        replacement chain as the cited note (v3 mentioning v1 is history, not staleness).
+        replaced_by is the version in force now, the END of the chain, not the next
+        step: with v1 -> v2 -> v3 a note citing v1 is pointed to v3 (panel 09.12, Gemini).
         Returns a list of {note, cites, replaced_by, sentence}, sorted.
         """
         rows = self._rows(
             "MATCH (c:Note {src: $src})-[l:LINKS]->(old:Note {src: $src})<-[:SUPERSEDES]-(new:Note {src: $src}) "
-            "WHERE c.id <> new.id AND NOT EXISTS { MATCH (c)<-[:SUPERSEDES]-(:Note {src: $src}) } "
-            "RETURN c.id AS note, c.date AS cdate, old.id AS cites, new.id AS replaced_by, "
+            "WHERE NOT EXISTS { MATCH (c)<-[:SUPERSEDES]-(:Note {src: $src}) } "
+            "RETURN c.id AS note, c.date AS cdate, old.id AS cites, "
             "new.date AS ndate, l.sentence AS sentence")
-        out = []
+        chains, out = {}, []
         for r in rows:
             if r["cdate"] and r["ndate"] and str(r["cdate"]) < str(r["ndate"]):
                 continue  # written before the change: historical, correct for its time
-            out.append({k: r[k] for k in ("note", "cites", "replaced_by", "sentence")})
+            if r["cites"] not in chains:
+                chains[r["cites"]] = self.history(r["cites"])
+            chain = chains[r["cites"]]
+            if r["note"] in {x["id"] for x in chain}:
+                continue  # a later version citing an earlier one of its own chain
+            # newest = last item of a linear chain; a branching chain has no single
+            # answer, so report the newest-dated item it returned (flagged branch).
+            current = chain[-1]["id"] if chain else None
+            out.append({"note": r["note"], "cites": r["cites"], "replaced_by": current,
+                        "sentence": r["sentence"]})
         return sorted(out, key=lambda x: (x["note"], x["cites"]))
 
     def close(self):

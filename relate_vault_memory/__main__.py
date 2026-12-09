@@ -32,11 +32,14 @@ def main(argv):
     # ingest and mcp have their own entry points; every other command is one MCP tool
     # call, so the shell and the agent see exactly the same answer.
     if cmd == "ingest":
-        if not rest:  # ingest needs VAULT and STORE
+        # ingest needs VAULT (here: `store`) and STORE; flags are not positions, so
+        # "ingest VAULT --no-embed" is a usage error, not a store named --no-embed.
+        pos = [x for x in rest if not x.startswith("--")]
+        if len(pos) != 1:
             print(USAGE)
             return 2
         from relate_vault_memory.ingest import ingest
-        out = ingest(store, rest[0], embed="--no-embed" not in rest)
+        out = ingest(store, pos[0], embed="--no-embed" not in rest)
     elif cmd == "mcp":
         from relate_vault_memory.mcp_server import serve
         serve(store)

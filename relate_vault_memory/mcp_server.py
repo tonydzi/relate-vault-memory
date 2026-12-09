@@ -30,6 +30,9 @@ import json
 import sys
 
 PROTOCOL = "2025-06-18"
+# Versions this tools-only server can speak; initialize echoes the client's choice
+# when it is one of these, otherwise offers ours (MCP version negotiation, panel GLM).
+SUPPORTED = ("2024-11-05", "2025-03-26", "2025-06-18")
 NAME, VERSION = "relate-vault-memory", "0.2.0"
 
 _ID = {"type": "string", "description": "note id = file name without .md, e.g. decision-2026-06-18-rate-limit"}
@@ -83,11 +86,16 @@ class Server:
 
     def handle(self, msg):
         """One parsed message in, one response dict out (None for notifications)."""
+        if not isinstance(msg, dict):
+            # Valid JSON that is not an object ([], null, 3): JSON-RPC "invalid request".
+            # It used to crash serve() with AttributeError (panel 09.12, Codex/Gemini/GLM).
+            return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "invalid request"}}
         mid, method = msg.get("id"), msg.get("method")
         if mid is None:
             return None  # notification, e.g. notifications/initialized
         if method == "initialize":
-            res = {"protocolVersion": PROTOCOL, "capabilities": {"tools": {}},
+            asked = (msg.get("params") or {}).get("protocolVersion")
+            res = {"protocolVersion": asked if asked in SUPPORTED else PROTOCOL, "capabilities": {"tools": {}},
                    "serverInfo": {"name": NAME, "version": VERSION}}
         elif method == "ping":
             res = {}
@@ -108,19 +116,21 @@ class Server:
 def serve(store_dir, stdin=sys.stdin, stdout=sys.stdout):
     """Read messages line by line until EOF; a malformed line gets a parse error reply."""
     srv = Server(store_dir)
-    for line in stdin:
-        if not line.strip():
-            continue
-        try:
-            msg = json.loads(line)
-        except ValueError:
-            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
-        else:
-            reply = srv.handle(msg)
-        if reply is not None:
-            stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
-            stdout.flush()
-    srv.tools.close()
+    try:
+        for line in stdin:
+            if not line.strip():
+                continue
+            try:
+                msg = json.loads(line)
+            except ValueError:
+                reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
+            else:
+                reply = srv.handle(msg)
+            if reply is not None:
+                stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
+                stdout.flush()
+    finally:
+        srv.tools.close()  # release the store even if a reply could not be written
 
 
 if __name__ == "__main__":

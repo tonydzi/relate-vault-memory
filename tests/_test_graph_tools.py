@@ -6,6 +6,7 @@ Machine: MacStudioM4 · Agent: Codex
 from contextlib import closing, contextmanager, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -87,6 +88,24 @@ def test_history_standalone_and_unknown(store):
         assert history == [], history
 
 
+def test_history_and_as_of_twelve_versions():
+    """History returns all twelve versions in order and the latest is in force afterward."""
+    versions = [f"v{number}" for number in range(1, 13)]
+    notes = {}
+    for number, version in enumerate(versions, start=1):
+        frontmatter = f"date: 2026-01-{number:02d}\n"
+        if number < len(versions):
+            frontmatter += f'superseded_by: "[[{versions[number]}]]"\n'
+        notes[version] = f"---\n{frontmatter}---\nPolicy version {number}.\n"
+
+    with temporary_graph(notes) as graph:
+        history = graph.history("v1")
+        result = graph.as_of("v1", "2026-01-13")
+    assert [row["id"] for row in history] == versions, history
+    active = result["in_force"]
+    assert active is not None and active["id"] == "v12", result
+
+
 def test_note_metadata_and_unknown(store):
     """Note lookup returns stored metadata for mixed-case IDs and None for missing IDs."""
     with closing(GraphTools(store)) as graph:
@@ -157,7 +176,7 @@ def test_why_hop_limit(store):
 
 
 def test_why_skips_index_shortcut():
-    """An index cannot connect the endpoints, even when it supplies the shortest path."""
+    """Skip the index shortcut and return the expected clean path even with a tie."""
     notes = {
         "source": "See [[first-step]].\n",
         "contents": "---\ntype: index\n---\nSee [[source]] and [[target]].\n",
@@ -165,12 +184,22 @@ def test_why_skips_index_shortcut():
         "second-step": "See [[target]].\n",
         "target": "The destination.\n",
     }
+    expected = ["source", "first-step", "second-step", "target"]
     with temporary_graph(notes) as graph:
         result = graph.why("source", "target", max_hops=2)
         assert result is None, result
         result = graph.why("source", "target", max_hops=3)
-        if result is not None:
-            assert result["path"] == ["source", "first-step", "second-step", "target"], result
+    assert result is not None, result
+    assert result["path"] == expected, result
+
+    # A second clean route leaves the first route first in lexicographic order.
+    notes["source"] += "Alternatively see [[third-step]].\n"
+    notes["third-step"] = "See [[fourth-step]].\n"
+    notes["fourth-step"] = "See [[target]].\n"
+    with temporary_graph(notes) as graph:
+        result = graph.why("source", "target", max_hops=3)
+    assert result is not None, result
+    assert result["path"] == expected, result
 
 
 def test_stale_ops_vault(store):
@@ -229,6 +258,24 @@ def test_stale_ignores_replaced_citing_note():
         }], result
 
 
+def test_stale_uses_latest_replacement_and_ignores_same_chain():
+    """Only the undated checklist is flagged, with the third version as its replacement."""
+    notes = {
+        "v1": '---\ndate: 2026-01-01\nsuperseded_by: "[[v2]]"\n---\nFirst policy.\n',
+        "v2": '---\ndate: 2026-02-01\nsuperseded_by: "[[v3]]"\n---\nSecond policy.\n',
+        "v3": "---\ndate: 2026-03-01\n---\nCompare with [[v1]].\n",
+        "checklist": "Follow [[v1]].\n",
+    }
+    with temporary_graph(notes) as graph:
+        result = graph.stale()
+    assert result == [{
+        "note": "checklist",
+        "cites": "v1",
+        "replaced_by": "v3",
+        "sentence": "Follow v1.",
+    }], result
+
+
 def test_mcp_initialize_and_list(store):
     """Initialization reports the protocol and server identity and lists all five tools."""
     server = Server(store)
@@ -242,6 +289,20 @@ def test_mcp_initialize_and_list(store):
         response = server.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
         names = sorted(tool["name"] for tool in response["result"]["tools"])
     assert names == ["vault_as_of", "vault_history", "vault_recall", "vault_stale", "vault_why"], names
+
+
+def test_mcp_initialize_negotiates_protocol(store):
+    """Initialization echoes a supported version and offers the current version otherwise."""
+    server = Server(store)
+    with closing(server.tools):
+        for requested, expected in (("2024-11-05", "2024-11-05"), ("2099-01-01", "2025-06-18")):
+            response = server.handle({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": requested},
+            })
+            assert response["result"]["protocolVersion"] == expected, (requested, response)
 
 
 def test_mcp_bad_arguments(store):
@@ -280,6 +341,18 @@ def test_mcp_serve_json_lines(store):
     assert json.loads(content["text"]) == STALE_REFERENCES, content
 
 
+def test_mcp_serve_rejects_non_object_requests(store):
+    """Each non-object JSON line gets an invalid-request error and ping still succeeds."""
+    stdin = io.StringIO('[]\nnull\n3\n{"jsonrpc":"2.0","id":4,"method":"ping"}\n')
+    stdout = io.StringIO()
+    serve(store, stdin=stdin, stdout=stdout)
+    replies = [json.loads(line) for line in stdout.getvalue().splitlines()]
+    assert [reply["id"] for reply in replies] == [None, None, None, 4], replies
+    assert all(reply["jsonrpc"] == "2.0" for reply in replies), replies
+    assert [reply["error"]["code"] for reply in replies[:3]] == [-32600] * 3, replies
+    assert replies[3] == {"jsonrpc": "2.0", "id": 4, "result": {}}, replies
+
+
 def test_cli_stale(store):
     """The stale CLI command exits successfully and writes the expected JSON."""
     stdout = io.StringIO()
@@ -297,6 +370,27 @@ def test_cli_wrong_arg_count(store):
         assert status == 2, (args, status)
 
 
+def test_cli_ingest_requires_store():
+    """The no-embed flag cannot stand in for the required store directory."""
+    with tempfile.TemporaryDirectory() as tmp:
+        vault = Path(tmp) / "vault"
+        vault.mkdir()
+        (vault / "policy.md").write_text("Example policy.\n", encoding="utf-8")
+        store = Path(tmp) / "store"
+        # Isolate any relative store path the CLI accidentally accepts.
+        original_dir = Path.cwd()
+        try:
+            os.chdir(tmp)
+            with redirect_stdout(io.StringIO()):
+                missing_status = cli_main(["ingest", str(vault), "--no-embed"])
+                valid_status = cli_main(["ingest", str(vault), str(store), "--no-embed"])
+            flag_path_exists = Path("--no-embed").exists()
+        finally:
+            os.chdir(original_dir)
+        assert (missing_status, flag_path_exists) == (2, False), (missing_status, flag_path_exists)
+        assert valid_status == 0, valid_status
+
+
 def main():
     """Build the fixture store, run every case, and report a failing exit status."""
     failures = 0
@@ -312,6 +406,7 @@ def main():
         cases = [
             (test_history_follows_replacement_edges, ()),
             (test_history_standalone_and_unknown, (store,)),
+            (test_history_and_as_of_twelve_versions, ()),
             (test_note_metadata_and_unknown, (store,)),
             (test_as_of_date_boundaries, (store,)),
             (test_why_sentences_and_direction, (store,)),
@@ -320,11 +415,15 @@ def main():
             (test_stale_ops_vault, (store,)),
             (test_stale_undated_reference, ()),
             (test_stale_ignores_replaced_citing_note, ()),
+            (test_stale_uses_latest_replacement_and_ignores_same_chain, ()),
             (test_mcp_initialize_and_list, (store,)),
+            (test_mcp_initialize_negotiates_protocol, (store,)),
             (test_mcp_bad_arguments, (store,)),
             (test_mcp_serve_json_lines, (store,)),
+            (test_mcp_serve_rejects_non_object_requests, (store,)),
             (test_cli_stale, (store,)),
             (test_cli_wrong_arg_count, (store,)),
+            (test_cli_ingest_requires_store, ()),
         ]
         for case, args in cases:
             try:
